@@ -1,5 +1,5 @@
 import './v330-ui-patch.js';
-import {DEFAULTS,doseResponse,corrosionClass} from './model-v330.js';
+import {DEFAULTS,doseResponse,corrosionClass,toTable2CorrosionRate} from './model-v330.js';
 import {APP_VERSION,INPUT_STORAGE_KEY,APPLIED_HASH_KEY,normalizeV331Inputs,validateV331Inputs,deriveManagedOverrides,deriveManagedModelParams,stableInputHash} from './input-policy-v331.js';
 
 const $=s=>document.querySelector(s);
@@ -95,7 +95,7 @@ function updateLevelDisplay(){
   if(formal){setText($('#isoLabel'),'FORMAL ISO 9223');setStatus('L3正式ISO：可追溯Pd与ISO 9225等效Sd已进入正式剂量响应。');return}
   if(!applied&&manualPd(form)!==null){$('#v331ScreenResult')?.remove();setStatus('补齐输入已修改；点击“计算”后写入本次快照并刷新结果。');return}
   if([pd,cl,t,rh].every(Number.isFinite)){
-    const rate=doseResponse(material,pd,cl,rh,t),cls=corrosionClass(material,rate);setText($('#isoClass'),cls+'*');setText($('#isoLabel'),'ENGINEERING SCREENING');
+    const penetration=doseResponse(material,pd,cl,rh,t),rate=toTable2CorrosionRate(material,penetration),cls=corrosionClass(material,rate);setText($('#isoClass'),cls+'*');setText($('#isoLabel'),'ENGINEERING SCREENING');
     let box=$('#v331ScreenResult');if(!box&&$('#riskMetrics')){box=document.createElement('div');box.id='v331ScreenResult';box.className='stat-card v331-screen-card';$('#riskMetrics').prepend(box)}
     if(box){const html=`<span>工程Screening腐蚀率</span><b>${rate.toFixed(2)}</b><em>${material==='aluminium'?'g/(m²·a)':'μm/a'} · ${cls}*</em><div class="risk-med">非正式ISO</div>`;if(box.innerHTML!==html)box.innerHTML=html}
     setStatus(`L2工程腐蚀Screening可用：Pd=${pd.toFixed(2)}，工程Cl⁻=${cl.toFixed(3)}。${cls}*仅作相对筛查，不能替代ISO 9225湿烛Sd。`);return

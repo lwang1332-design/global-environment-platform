@@ -5,7 +5,7 @@ const G=9.80665, MU=1.81e-5, RHO_P=2160, RD=287.05;
 const CAMS_RH80_RADIUS_BOUNDS=[[0.03,0.5],[0.5,5],[5,20]];
 const CAMS_D80_REP=CAMS_RH80_RADIUS_BOUNDS.map(([a,b])=>2*Math.sqrt(a*b));
 
-export const MODEL_VERSION='3.3.0';
+export const MODEL_VERSION='1.0.0';
 export const DEFAULTS={
   kappa:1.1,
   chlorideFraction:0.55,
@@ -26,10 +26,11 @@ export const DEFAULTS={
   proxyWindExp:3.41,
   genericImpactionOrientation:0.5,
   camsDryMassFactor:4.3,
-  camsRadiusRatio80ToDry:2.0,
+  camsRadiusRatio80ToDry:1.99,
   wetScavengingRatePerMm:null,
   wetScavengingHeightM:null,
-  experienceHeightCalibration:true
+  aluminiumDensityGcm3:2.70,
+  experienceHeightCalibration:false
 };
 
 export function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
@@ -41,12 +42,57 @@ export function maxContiguous(flags){let best=0,cur=0;for(const f of flags){cur=
 export function magnusRH(t,td){const a=17.625,b=243.04;return clamp(100*Math.exp((a*td)/(b+td)-(a*t)/(b+t)),0,100);}
 export function airDensity(tempC,pressureHpa){return (pressureHpa*100)/(RD*(tempC+273.15));}
 export function growthFactor(rh,kappa=1.1){const x=clamp(rh,1,98.5)/100;return clamp(Math.pow(1+kappa*x/(1-x),1/3),1,2.8);}
-export function settlingVelocity(dpUm){const d=Math.max(dpUm,0.01)*1e-6,lambda=.066e-6;const cc=1+(2*lambda/d)*(1.257+.4*Math.exp(-1.1*d/(2*lambda)));return ((RHO_P-1.2)*G*d*d*cc)/(18*MU);}
-export function windAtHeight(u10,u100,height){height=clamp(Number(height||10),2,150);if(!Number.isFinite(u100)||u100<=0||!Number.isFinite(u10)||u10<=0)return Math.max(0.1,u10||0.1);if(height<=10)return Math.max(0.1,u10);const alpha=clamp(Math.log(u100/u10)/Math.log(10),0.03,0.5);return Math.max(.1,u10*Math.pow(height/10,alpha));}
+export function particleReynolds(velocityMps,dpUm,rhoAir=1.2,mu=MU){if(!Number.isFinite(velocityMps)||!Number.isFinite(dpUm)||!Number.isFinite(rhoAir)||!Number.isFinite(mu)||dpUm<=0||rhoAir<=0||mu<=0)return null;return rhoAir*Math.max(0,velocityMps)*(dpUm*1e-6)/mu;}
+export function settlingVelocity(dpUm,rhoAir=1.2,mu=MU,particleDensity=RHO_P){
+  if(!Number.isFinite(dpUm)||dpUm<=0||!Number.isFinite(rhoAir)||rhoAir<=0||!Number.isFinite(mu)||mu<=0||!Number.isFinite(particleDensity)||particleDensity<=rhoAir)return null;
+  const d=dpUm*1e-6,lambda=.066e-6;
+  const cc=1+(2*lambda/d)*(1.257+.4*Math.exp(-1.1*d/(2*lambda)));
+  const stokesBase=((particleDensity-rhoAir)*G*d*d*cc)/(18*mu);
+  let v=stokesBase;
+  for(let i=0;i<100;i++){
+    const re=particleReynolds(v,dpUm,rhoAir,mu);
+    if(!Number.isFinite(re))return null;
+    let next;
+    if(re<=800)next=stokesBase/(1+.15*Math.pow(re,.687));
+    else{const cd=Math.max(.44,24/re*(1+.15*Math.pow(re,.687)));next=Math.sqrt(4*(particleDensity-rhoAir)*G*d/(3*rhoAir*cd));}
+    if(Math.abs(next-v)<=Math.max(1e-12,Math.abs(v)*1e-8)){v=next;break;}
+    v=next;
+  }
+  return v;
+}
+export function windAtHeight(u10,u100,height){height=clamp(Number(height||10),2,150);if(!Number.isFinite(u10)||u10<=0)return null;if(!Number.isFinite(u100)||u100<=0)return Math.max(0.1,u10);const alpha=clamp(Math.log(u100/u10)/Math.log(10),0.03,0.5);return Math.max(.1,u10*Math.pow(height/10,alpha));}
 export function doseResponse(material,pd,sd,rh,t){if([pd,sd,rh,t].some(v=>number(v)===null)||pd<0||sd<0)return null;pd=Number(pd);sd=Number(sd);rh=Number(rh);t=Number(t);const m=String(material||'carbon_steel');if(m==='zinc'){const f=t<=10?.038*(t-10):-.071*(t-10);return .0129*Math.pow(pd,.44)*Math.exp(.046*rh+f)+.0175*Math.pow(sd,.57)*Math.exp(.008*rh+.085*t);}if(m==='copper'){const f=t<=10?.126*(t-10):-.080*(t-10);return .0053*Math.pow(pd,.26)*Math.exp(.059*rh+f)+.01025*Math.pow(sd,.27)*Math.exp(.036*rh+.049*t);}if(m==='aluminium'){const f=t<=10?.009*(t-10):-.043*(t-10);return .0042*Math.pow(pd,.73)*Math.exp(.025*rh+f)+.0018*Math.pow(sd,.60)*Math.exp(.020*rh+.094*t);}const f=t<=10?.150*(t-10):-.054*(t-10);return 1.77*Math.pow(pd,.52)*Math.exp(.020*rh+f)+.102*Math.pow(sd,.62)*Math.exp(.033*rh+.040*t);}
+export function toTable2CorrosionRate(material,penetrationRate,densityGcm3=2.70){if(!Number.isFinite(penetrationRate))return null;return String(material||'carbon_steel')==='aluminium'?penetrationRate*(Number.isFinite(Number(densityGcm3))&&Number(densityGcm3)>0?Number(densityGcm3):2.70):penetrationRate;}
 export function corrosionClass(material,r){if(!Number.isFinite(r))return 'N/A';const m=String(material||'carbon_steel');if(m==='zinc'){if(r<=.1)return'C1';if(r<=.7)return'C2';if(r<=2.1)return'C3';if(r<=4.2)return'C4';if(r<=8.4)return'C5';return'CX';}if(m==='copper'){if(r<=.1)return'C1';if(r<=.6)return'C2';if(r<=1.3)return'C3';if(r<=2.8)return'C4';if(r<=5.6)return'C5';return'CX';}if(m==='aluminium'){if(r<=.6)return'C2';if(r<=2)return'C3';if(r<=5)return'C4';if(r<=10)return'C5';return'CX';}if(r<=1.3)return'C1';if(r<=25)return'C2';if(r<=50)return'C3';if(r<=80)return'C4';if(r<=200)return'C5';return'CX';}
-export function chlorideClass(s){if(!Number.isFinite(s))return 'N/A';if(s<=3)return'S0';if(s<=60)return'S1';if(s<=300)return'S2';return'S3';}
+export function chlorideClass(s){if(!Number.isFinite(s))return 'N/A';if(s<0)return 'INVALID';if(s<=3)return'S0';if(s<=60)return'S1';if(s<=300)return'S2';if(s<=1500)return'S3';return'OUT_OF_SCOPE';}
 export function isoTowClass(h){if(h<=10)return'τ1';if(h<=250)return'τ2';if(h<=2500)return'τ3';if(h<=5500)return'τ4';return'τ5';}
+
+export const ISO9223_DOSE_RESPONSE_DOMAIN=Object.freeze({temperatureC:[-17.1,28.7],relativeHumidityPercent:[34,93],so2DepositionMgM2D:[0.7,150.4],chlorideDepositionMgM2D:[0.4,760.5]});
+export function doseResponseDomainStatus({t,rh,pd,sd}={}){
+  const checks=[['temperatureC',t,ISO9223_DOSE_RESPONSE_DOMAIN.temperatureC],['relativeHumidityPercent',rh,ISO9223_DOSE_RESPONSE_DOMAIN.relativeHumidityPercent],['so2DepositionMgM2D',pd,ISO9223_DOSE_RESPONSE_DOMAIN.so2DepositionMgM2D],['chlorideDepositionMgM2D',sd,ISO9223_DOSE_RESPONSE_DOMAIN.chlorideDepositionMgM2D]];
+  const outside=checks.filter(([,v,[lo,hi]])=>!Number.isFinite(v)||v<lo||v>hi).map(([key,v,[lo,hi]])=>({key,value:v,min:lo,max:hi}));
+  return {within:outside.length===0,outside,policy:'platform_conservative_no_extrapolation',note:'区间为ISO 9223 Table 3剂量—响应函数推导数据区间；平台对区间外输入采取保守门控。'};
+}
+export const ISO9224_TIME_EXPONENTS=Object.freeze({carbon_steel:{B1:.523,B2:.575},zinc:{B1:.813,B2:.873},copper:{B1:.667,B2:.726},aluminium:{B1:.728,B2:.807}});
+export function iso9224Attack(firstYearRate,material,years,estimate='B1'){
+  if(!Number.isFinite(firstYearRate)||firstYearRate<0||!Number.isFinite(years)||years<0)return null;
+  const b=ISO9224_TIME_EXPONENTS[String(material||'carbon_steel')]?.[String(estimate).toUpperCase()];
+  if(!Number.isFinite(b))return null;
+  if(years<=20)return firstYearRate*Math.pow(years,b);
+  return firstYearRate*(Math.pow(20,b)+b*Math.pow(20,b-1)*(years-20));
+}
+export function iso9224Forecast(firstYearRate,material,designLife=25){
+  if(!Number.isFinite(firstYearRate)||firstYearRate<0)return null;
+  const life=clamp(Number(designLife)||25,1,100),years=[...new Set([1,3,5,10,15,20,life])].sort((a,b)=>a-b);
+  const unit=String(material||'carbon_steel')==='aluminium'?'g/(m²·a)':'μm/a';
+  return {standard:'ISO 9224:2012',basis:'ISO 9223 calculated first-year rate; projection only, not ISO 9226 specimen measurement',unit,designLifeYears:life,years:years.map(year=>({year,B1:iso9224Attack(firstYearRate,material,year,'B1'),B2:iso9224Attack(firstYearRate,material,year,'B2'),extensionBeyond20:year>20}))};
+}
+export function iso9223Uncertainty(material,rate){
+  if(!Number.isFinite(rate)||rate<0)return null;
+  const bounds=String(material||'carbon_steel')==='aluminium'?{lower:-.50,upper:1.00}:{lower:-.33,upper:.50};
+  return {basis:'ISO 9223:2012 Annex A model-estimation uncertainty; not a statistical confidence interval for this platform',lower:rate*(1+bounds.lower),upper:rate*(1+bounds.upper),lowerPercent:bounds.lower*100,upperPercent:bounds.upper*100};
+}
+
 
 export function distanceFactor(distanceKm,scaleKm=35,floor=0.02){const d=Math.max(0,Number(distanceKm)||0),L=Math.max(.1,Number(scaleKm)||35),f=clamp(Number(floor)||0,0,.5);return f+(1-f)*Math.exp(-d/L);}
 export function fetchFactor(fetchKm){return .35+.65*clamp((Number(fetchKm)||0)/250,0,1);}
@@ -54,7 +100,7 @@ export function sprayFetchFactor(fetchKm){return clamp(.25+.75*(Number(fetchKm)|
 export function isoSo2DepFromConcentration(pc,factor=.8){return number(pc)===null?null:Number(pc)*factor;}
 export function camsDrySaltConcentration(q80,rho,dryMassFactor=4.3,heightFactor=1){return number(q80)===null||!Number.isFinite(rho)?null:Number(q80)/dryMassFactor*rho*1e9*heightFactor;}
 export function camsAmbientDiameter(binIndex,rh,kappa=1.1){const d80=CAMS_D80_REP[binIndex];if(!Number.isFinite(d80))return null;return d80*growthFactor(rh,kappa)/growthFactor(80,kappa);}
-export function proxyAmbientDiameter(binIndex,rh,kappa=1.1,radiusRatio80ToDry=2){const dDry=CAMS_D80_REP[binIndex]/radiusRatio80ToDry;return dDry*growthFactor(rh,kappa);}
+export function proxyAmbientDiameter(binIndex,rh,kappa=1.1,radiusRatio80ToDry=1.99){const d80=CAMS_D80_REP[binIndex];if(!Number.isFinite(d80))return null;const ratio=Number.isFinite(Number(radiusRatio80ToDry))&&Number(radiusRatio80ToDry)>0?Number(radiusRatio80ToDry):1.99;const dDry=d80/ratio;const effectiveGrowth=ratio*growthFactor(rh,kappa)/growthFactor(80,kappa);return dDry*effectiveGrowth;}
 export function wetDepositionFlux(concentrationUgM3,rainMmH,dtHours,ratePerMm,heightM){
   if(!Number.isFinite(concentrationUgM3)||!Number.isFinite(rainMmH)||rainMmH<=0||!Number.isFinite(dtHours)||dtHours<=0||!Number.isFinite(ratePerMm)||ratePerMm<=0||!Number.isFinite(heightM)||heightM<=0)return null;
   const lambdaPerHour=ratePerMm*rainMmH;
@@ -80,7 +126,8 @@ const FIELD_UNITS={t:'°C',td:'°C',rh:'%',rain:'mm/h',pressure:'hPa',cloud:'%',
 export const REFERENCES=[
   {title:'ISO 9223:2012',url:'https://www.iso.org/standard/53499.html',scope:'首年腐蚀剂量响应；Pd/Sd必须使用标准等效输入。'},
   {title:'ISO 9225:2012',url:'https://www.iso.org/standard/53501.html',scope:'SO₂和Cl⁻沉降测量及方法等效。'},
-  {title:'ECMWF CAMS sea-salt basis',url:'https://confluence.ecmwf.int/',scope:'CAMS海盐质量和粒径以RH80表示；V3.3将质量转干盐并避免二次吸湿。'},
+  {title:'ECMWF CAMS sea-salt basis',url:'https://confluence.ecmwf.int/spaces/CKB/pages/70951402/CAMS+global+sea+salt+aerosol+mixing+ratios',scope:'CAMS海盐质量与粒径按RH80表达；干质量因子4.3，RH80半径转干半径因子1.99。'},
+  {title:'ISO 9224:2012',url:'https://www.iso.org/standard/53500.html',scope:'B1/B2时间指数、20年内幂函数与20年后保守线性延伸。'},
   {title:'corrosionCalcData.csv 数据审计',url:'./calibration-audit.json',scope:'仅作空间参考/高度探索；V3.3模型变更后旧腐蚀校准不沿用。'}
 ];
 
@@ -94,25 +141,23 @@ function periodSummary(rows,cfg,expectedHours){
   const validRows=rows.filter(x=>x.valid),hours=validRows.reduce((s,x)=>s+x.dt,0),coverage=expectedHours?hours/expectedHours:0,complete=coverage>=(cfg.minCoverage??.95);
   const material=cfg.material||'carbon_steel',atmospheric=(cfg.exposureZone||'atmospheric')==='atmospheric',historical=cfg.mode==='historical';
   const vals=k=>rows.map(x=>x[k]).filter(Number.isFinite),temp=weighted(validRows,'t'),rh=weighted(validRows,'rh'),cl=weighted(validRows,'clDep'),isoCl=weighted(validRows,'isoClDep'),pd=weighted(validRows,'isoSo2Dep');
+  const isoDomain=doseResponseDomainStatus({t:temp,rh,pd,sd:isoCl}),screeningDomain=doseResponseDomainStatus({t:temp,rh,pd,sd:cl});
   const canScreen=historical&&atmospheric&&complete&&[temp,rh,cl,pd].every(Number.isFinite);
-  const canIso=historical&&atmospheric&&complete&&[temp,rh,isoCl,pd].every(Number.isFinite);
-  const screeningRate=canScreen?doseResponse(material,pd,cl,rh,temp):null,isoRate=canIso?doseResponse(material,pd,isoCl,rh,temp):null;
+  const canIso=historical&&atmospheric&&complete&&[temp,rh,isoCl,pd].every(Number.isFinite)&&isoDomain.within;
+  const screeningPenetration=canScreen?doseResponse(material,pd,cl,rh,temp):null,isoPenetration=canIso?doseResponse(material,pd,isoCl,rh,temp):null;
+  const screeningRate=toTable2CorrosionRate(material,screeningPenetration,cfg.aluminiumDensityGcm3??2.70),isoRate=toTable2CorrosionRate(material,isoPenetration,cfg.aluminiumDensityGcm3??2.70);
   const salt=weighted(validRows,'saltDep'),air=weighted(validRows,'airSalt'),tow=sumFlag(rows,'tow');
   return {hours,expectedHours,coveragePercent:coverage*100,validForAnnualEstimate:historical&&complete,mode:cfg.mode,exposureZone:cfg.exposureZone||'atmospheric',material,height:cfg.height,designLife:cfg.designLife,
     airSaltMean:air,airSaltP95:pct(vals('airSalt'),.95),airSaltP99:pct(vals('airSalt'),.99),saltDepMean:salt,clDepMean:cl,isoClDepMean:isoCl,clDepP95:pct(vals('clDep'),.95),clDepP99:pct(vals('clDep'),.99),
     cumulativeCl:cumulative(rows,'clDep',1/24/1000),cumulativeSalt:cumulative(rows,'saltDep',1/24/1000),surfaceClMean:weighted(validRows,'surfaceCl'),surfaceClP95:pct(vals('surfaceCl'),.95),surfaceClMax:maximum(rows,'surfaceCl'),
     towHours:tow,condHours:sumFlag(rows,'cond'),fogHours:sumFlag(rows,'fog'),wetHours:sumFlag(rows,'wet'),saltWetHours:sumFlag(rows,'saltWet'),longestWet:continuousWet(rows),wetDryCycles:Math.min(rows.filter(x=>x.wetStart).length,rows.filter(x=>x.dryStart).length),
     meanTemp:temp,meanRh:rh,meanBlh:weighted(validRows,'blh'),meanWaveHeight:weighted(validRows,'hs'),meanSalinity:weighted(validRows,'sal'),meanSo2Dep:pd,meanSo2Conc:weighted(validRows,'so2Conc'),meanPhysicalSo2Dep:weighted(validRows,'physicalSo2Dep'),
-    firstYearCorrosion:isoRate,isoFirstYearCorrosion:isoRate,screeningFirstYearCorrosion:screeningRate,climateMeanCorrosion:isoRate,corrosionClass:corrosionClass(material,isoRate),isoCorrosionClass:corrosionClass(material,isoRate),screeningCorrosionClass:corrosionClass(material,screeningRate),
+    firstYearCorrosion:isoRate,isoFirstYearCorrosion:isoRate,firstYearCorrosionPenetration:isoPenetration,screeningFirstYearCorrosion:screeningRate,screeningFirstYearPenetration:screeningPenetration,climateMeanCorrosion:isoRate,
+    corrosionClass:corrosionClass(material,isoRate),isoCorrosionClass:corrosionClass(material,isoRate),screeningCorrosionClass:corrosionClass(material,screeningRate),
     chlorideClass:chlorideClass(isoCl),engineeringChlorideClass:chlorideClass(cl),marineRatio:weighted(validRows,'marinePercent'),effectiveFetchP95:pct(vals('fetchKm'),.95),upwindSeaDistanceP50:pct(vals('upwindSeaDist'),.5),coarseContributionMean:weighted(validRows,'coarsePct'),
-    effectiveBulkDepositionVelocity:air>0&&salt!==null?salt*1000/(air*86400):null,isoTowClass:historical&&complete&&tow!==null?isoTowClass(tow):'—',isoInputsReady:Number.isFinite(isoCl)&&Number.isFinite(pd),screeningInputsReady:Number.isFinite(cl)&&Number.isFinite(pd)};
-}
-
-export function validateParameters(cfg,overrides={}){
-  const ranges={height:[2,150],kappa:[0,3],chlorideFraction:[0,1],washEfficiency:[0,1],captureFactor:[0,10],characteristicLength:[.01,100],so2DepVelocity:[0,.1],isoSo2ConcentrationFactor:[0,2],isoChlorideEquivalentFactor:[0.01,10],proxyDistanceScaleKm:[.1,500],proxyDistanceFloor:[0,.5],localSprayScale35Km:[.1,500],localSprayScale75Km:[.1,500],localSprayCoeff:[0,1000],localSprayWindExp:[0,8],localSprayWaveExp:[0,5],proxySaltCoeff:[0,10000],proxyWindExp:[0,8],genericImpactionOrientation:[0,1],camsDryMassFactor:[1,10],camsRadiusRatio80ToDry:[1,4],wetScavengingRatePerMm:[1e-8,100],wetScavengingHeightM:[.1,10000],minCoverage:[.5,1],designLife:[1,100]};
-  for(const [k,range] of Object.entries(ranges))if(cfg[k]!==undefined&&cfg[k]!==null&&valid(cfg[k],range)===null)throw new Error('参数超出范围：'+k+'（'+range.join('～')+'）');
-  const limits={waveHeight:[0,50],salinity:[0,50],camsSs1:[0,.001],camsSs2:[0,.001],camsSs3:[0,.001],camsSo2:[0,.001],so2Dep:[0,1000],isoChlorideDep:[0,5000]};
-  for(const [k,v] of Object.entries(overrides))if(!limits[k]||valid(v,limits[k])===null)throw new Error('覆盖参数无效：'+k);
+    effectiveBulkDepositionVelocity:air>0&&salt!==null?salt*1000/(air*86400):null,isoTowClass:historical&&complete&&tow!==null?isoTowClass(tow):'—',
+    isoInputsReady:canIso,screeningInputsReady:canScreen,isoDoseResponseDomain:isoDomain,screeningDoseResponseDomain:screeningDomain,
+    aluminiumDensityGcm3:material==='aluminium'?(Number(cfg.aluminiumDensityGcm3)||2.70):null,isoStandardUncertainty:iso9223Uncertainty(material,isoRate)};
 }
 
 export function computeModel({weather,cams,ocean,gis,cfg={},overrides={},calibrationModel=null}){
@@ -139,34 +184,35 @@ export function computeModel({weather,cams,ocean,gis,cfg={},overrides={},calibra
     const tdDerived=rawT!==null&&rawRh>0?243.04*(Math.log(rawRh/100)+17.625*rawT/(243.04+rawT))/(17.625-Math.log(rawRh/100)-17.625*rawT/(243.04+rawT)):null;
     const values={},flags={},rawInputs={};const put=(key,result)=>{values[key]=result.value;flags[key]=result.flag;rawInputs[key]=result.raw;return result.value};
     const t=put('t',choose(weather,'t',i)),td=put('td',choose(weather,'td',i,null,null,tdDerived)),rh=put('rh',choose(weather,'rh',i,null,null,rhDerived)),rain=put('rain',choose(weather,'rain',i)),u10=put('u10',choose(weather,'u10',i)),wd=put('wd',choose(weather,'wd',i));
-    const p=put('pressure',choose(weather,'pressure',i,1013.25)),cloud=put('cloud',choose(weather,'cloud',i,50)),sw=put('sw',choose(weather,'sw',i,0)),u100=put('u100',choose(weather,'u100',i,u10)),blh=put('blh',choose(weather,'blh',i,800));
+    const p=put('pressure',choose(weather,'pressure',i)),cloud=put('cloud',choose(weather,'cloud',i,50)),sw=put('sw',choose(weather,'sw',i,0)),u100=put('u100',choose(weather,'u100',i)),blh=put('blh',choose(weather,'blh',i,800));
     const hs=put('hs',choose(ocean,'hs',i,1.5,'waveHeight')),tp=put('tp',choose(ocean,'tp',i,7)),sal=put('salinity',choose(ocean,'salinity',i,35,'salinity'));
     const mixes=['ss1','ss2','ss3'].map((key,j)=>put(key,choose(cams,key,i,null,'camsSs'+(j+1)))),so2Mix=put('so2',choose(cams,'so2',i,null,'camsSo2'));
     const validHour=[t,rh,rain,u10,wd].every(Number.isFinite);
     if(!validHour){surfaceCl=null;stateContinuity=false;previousWet=null;out.push({time:new Date(ms).toISOString(),dt,valid:false,t,td,rh,rain,flags,rawInputs,effectiveInputs:values,reason:'缺少气温、湿度、风速、风向或降水；未以0补齐'});continue}
 
-    const u=windAtHeight(u10,u100,P.height),rho=airDensity(t,p),bin=bearingContext(gis,wd);
+    const u=windAtHeight(u10,u100,P.height),rho=Number.isFinite(p)?airDensity(t,p):null,rhoForPhysics=Number.isFinite(rho)?rho:1.2,bin=bearingContext(gis,wd);
     const upwindSeaDist=number(bin?.seaDistanceKm)??number(gis?.distanceToCoastKm)??50,fetchKm=number(bin?.fetchKm)??0,marine=upwindSeaDist<=100;
     const dFactor=distanceFactor(upwindSeaDist,P.proxyDistanceScaleKm,P.proxyDistanceFloor),fFactor=fetchFactor(fetchKm),sFetch=sprayFetchFactor(fetchKm);
-    const hc=heightCalibrationFactors(P.height,P.experienceHeightCalibration!==false),blhMod=clamp(Math.exp(-.08*Math.max(0,P.height-10)/Math.max(80,blh)),.92,1),backgroundHeightFactor=hc.background*blhMod,sprayHeightFactor=hc.localSpray*blhMod;
+    const hc=heightCalibrationFactors(P.height,false),blhMod=clamp(Math.exp(-.08*Math.max(0,P.height-10)/Math.max(80,blh)),.92,1),backgroundHeightFactor=hc.background*blhMod,sprayHeightFactor=hc.localSpray*blhMod;
 
     const proxy=P.proxySaltCoeff*Math.pow(Math.max(u10,.2)/5,P.proxyWindExp)*Math.pow(hs/2,P.localSprayWaveExp)*(sal/35)*dFactor*fFactor*backgroundHeightFactor;
     const proxyFractions=[.18,.42,.40],ci=[0,0,0,0,0],binSource=[];
     mixes.forEach((mix,j)=>{
-      if(Number.isFinite(mix)){ci[j]=camsDrySaltConcentration(mix,rho,P.camsDryMassFactor,backgroundHeightFactor);binSource[j]='CAMS_RH80_TO_DRY'}
-      else{ci[j]=proxy*proxyFractions[j];binSource[j]='PROXY_FILL'}
+      const dry=Number.isFinite(mix)?camsDrySaltConcentration(mix,rho,P.camsDryMassFactor,backgroundHeightFactor):null;
+      if(Number.isFinite(dry)){ci[j]=dry;binSource[j]='CAMS_RH80_TO_DRY'}
+      else{ci[j]=proxy*proxyFractions[j];binSource[j]=Number.isFinite(mix)?'PROXY_FILL_PRESSURE_OR_DENSITY_MISSING':'PROXY_FILL'}
     });
     const sprayBase=P.localSprayCoeff*Math.pow(Math.max(u10,1)/8,P.localSprayWindExp)*Math.pow(hs/1.5,P.localSprayWaveExp)*(sal/35)*sFetch*sprayHeightFactor;
     ci[3]=sprayBase*.68*Math.exp(-upwindSeaDist/P.localSprayScale35Km);ci[4]=sprayBase*.32*Math.exp(-upwindSeaDist/P.localSprayScale75Km);binSource[3]='LOCAL_SPRAY_35';binSource[4]='LOCAL_SPRAY_75';
 
     let saltDep=0,coarseDep=0,dryDep=0,impactionDep=0,wetDep=0,wetDepAvailable=true;const bins=[];
     [0,1,2,3,4].forEach(j=>{
-      const diameter=j<3?(Number.isFinite(mixes[j])?camsAmbientDiameter(j,rh,P.kappa):proxyAmbientDiameter(j,rh,P.kappa,P.camsRadiusRatio80ToDry)):(j===3?35:75);
-      const vd=Math.min(.16,settlingVelocity(diameter)+.00018+.00006*u),dry=ci[j]*vd*86.4,stk=RHO_P*(diameter*1e-6)**2*u/(18*MU*Math.max(P.characteristicLength,.05)),eta=clamp(.65*stk/(1+stk),0,.75),imp=ci[j]*u*eta*P.genericImpactionOrientation*86.4;
+      const diameter=j<3?(binSource[j]==='CAMS_RH80_TO_DRY'?camsAmbientDiameter(j,rh,P.kappa):proxyAmbientDiameter(j,rh,P.kappa,P.camsRadiusRatio80ToDry)):(j===3?35:75);
+      const settling=settlingVelocity(diameter,rhoForPhysics),turbulentDepositionVelocity=.00018+.00006*u,vd=(settling??0)+turbulentDepositionVelocity,dry=ci[j]*vd*86.4,stk=RHO_P*(diameter*1e-6)**2*u/(18*MU*Math.max(P.characteristicLength,.05)),eta=clamp(.65*stk/(1+stk),0,.75),imp=ci[j]*u*eta*P.genericImpactionOrientation*86.4;
       const wet=wetDepositionFlux(ci[j],rain,dt,P.wetScavengingRatePerMm,P.wetScavengingHeightM);if(rain>0&&wet===null)wetDepAvailable=false;
       const wetForTotal=wet??0,d=(dry+imp+wetForTotal)*P.captureFactor;
       dryDep+=dry*P.captureFactor;impactionDep+=imp*P.captureFactor;wetDep+=wetForTotal*P.captureFactor;saltDep+=d;if(diameter>=10)coarseDep+=d;
-      bins.push({diameter,concentration:ci[j],source:binSource[j],vd,stk,eta,dry,imp,wet,deposition:d});
+      bins.push({diameter,concentration:ci[j],source:binSource[j],terminalSettlingVelocity:settling,turbulentDepositionVelocity,vd,particleReynolds:particleReynolds(settling??0,diameter,rhoForPhysics),stk,eta,dry,imp,wet,deposition:d});
     });
 
     const airSalt=ci.reduce((s,v)=>s+v,0),clDep=saltDep*P.chlorideFraction;
@@ -177,7 +223,7 @@ export function computeModel({weather,cams,ocean,gis,cfg={},overrides={},calibra
     const wetState=tow||cond===true||rain>0||saltDeliq===true||fog===true?true:([cond,saltDeliq,fog].includes(null)?null:false),saltWet=surfaceCl===null||wetState===null?null:wetState&&surfaceCl>20;
     const wetStart=wetState===true&&previousWet===false,dryStart=wetState===false&&previousWet===true;previousWet=wetState;
 
-    const so2Conc=so2Mix===null?null:so2Mix*rho*1e9,physicalSo2Dep=so2Conc===null?null:so2Conc*P.so2DepVelocity*86.4,isoSo2Dep=number(overrides.so2Dep)??isoSo2DepFromConcentration(so2Conc,P.isoSo2ConcentrationFactor);
+    const so2Conc=so2Mix===null||!Number.isFinite(rho)?null:so2Mix*rho*1e9,physicalSo2Dep=so2Conc===null?null:so2Conc*P.so2DepVelocity*86.4,isoSo2Dep=number(overrides.so2Dep)??isoSo2DepFromConcentration(so2Conc,P.isoSo2ConcentrationFactor);
     const camsBinCount=mixes.filter(Number.isFinite).length;
     const row={time:new Date(ms).toISOString(),dt,valid:true,t,td,rh,rain,p,cloud,sw,u10,u100,wind:u,wd,blh,rho,hs,tp,sal,upwindSeaDist,fetchKm,directionalSpreadKm:number(bin?.directionalSpreadKm),marinePercent:marine?100:0,distanceFactor:dFactor,fetchFactor:fFactor,
       airSalt,ss1:ci[0],ss2:ci[1],ss3:ci[2],spray20:ci[3]+ci[4],saltDep,clDep,isoClDep,previousSurfaceCl,inputCl,washed,resuspended,surfaceCl,ts,cond,tow,fog,wet:wetState,saltWet,wetStart,dryStart,so2Conc,physicalSo2Dep,isoSo2Dep,so2Dep:isoSo2Dep,
@@ -192,15 +238,15 @@ export function computeModel({weather,cams,ocean,gis,cfg={},overrides={},calibra
   s.annualCl=allYears?s.cumulativeCl/requestedYears.length:null;s.annualSalt=allYears?s.cumulativeSalt/requestedYears.length:null;s.annualTowHours=allYears?s.towHours/requestedYears.length:null;
   s.firstYearCorrosion=allYears&&s.exposureZone==='atmospheric'&&annual.every(x=>Number.isFinite(x.summary.isoFirstYearCorrosion))?mean(annual.map(x=>x.summary.isoFirstYearCorrosion)):null;
   s.isoFirstYearCorrosion=s.firstYearCorrosion;s.screeningFirstYearCorrosion=allYears&&s.exposureZone==='atmospheric'&&annual.every(x=>Number.isFinite(x.summary.screeningFirstYearCorrosion))?mean(annual.map(x=>x.summary.screeningFirstYearCorrosion)):null;
-  s.corrosionClass=corrosionClass(s.material,s.firstYearCorrosion);s.isoCorrosionClass=s.corrosionClass;s.screeningCorrosionClass=corrosionClass(s.material,s.screeningFirstYearCorrosion);
+  s.corrosionClass=corrosionClass(s.material,s.firstYearCorrosion);s.isoCorrosionClass=s.corrosionClass;s.screeningCorrosionClass=corrosionClass(s.material,s.screeningFirstYearCorrosion);s.iso9224Forecast=iso9224Forecast(s.isoFirstYearCorrosion,s.material,s.designLife);s.isoStandardUncertainty=iso9223Uncertainty(s.material,s.isoFirstYearCorrosion);
   if(!allYears){s.climateMeanCorrosion=null;s.isoTowClass='—'}else s.isoTowClass=isoTowClass(s.annualTowHours);
   s.periodLabel=historical?requestedYears.join(' / ')+' 年（UTC）':out[0].time+' 至 '+out.at(-1).time+'（UTC窗口）';
-  s.corrosionBasis=historical?'ISO正式值仅在SO₂与Cl⁻标准等效输入均可追溯时输出；工程Cl⁻仅生成screening值':'Current窗口不输出年度ISO腐蚀率';
+  s.corrosionBasis=historical?'ISO 9223剂量—响应公式仅在Pd/Sd输入完整且位于Table 3推导区间内时计算；模型/估算输入必须与实测证据分开标注':'Current窗口不输出年度ISO腐蚀率';
   s.stateContinuity={continuous:stateContinuity,segments,initialSurfaceCl:0,rule:'仅统计周期起点盐库存设为0；连续年份不重置。缺测或时间断档后库存未知。'};
   const camsHours=out.filter(x=>x.valid&&x.camsBinCount===3).reduce((a,x)=>a+x.dt,0),partialHours=out.filter(x=>x.valid&&x.camsBinCount>0&&x.camsBinCount<3).reduce((a,x)=>a+x.dt,0);
   s.seaSaltSource=camsHours===s.hours?'CAMS_RH80_TO_DRY+EST_SPRAY':camsHours+partialHours>0?'CAMS_PARTIAL+PROXY_FILL+EST_SPRAY':'EST_PROXY+EST_SPRAY';s.camsHours=camsHours;s.partialCamsHours=partialHours;s.proxySaltHours=s.hours-camsHours;
   s.zoneModelStatus=s.exposureZone==='atmospheric'?(s.isoFirstYearCorrosion===null?'SCREENING_ONLY':'ISO_READY'):'SCREENING';s.distanceToCoastKm=number(gis?.distanceToCoastKm);s.coastBearing=number(gis?.coastBearing);s.elevation=number(gis?.elevation);s.gisConfidence=gis?.provenance?.confidence||null;
-  s.experienceCalibration={applied:false,reason:'model_version_changed_recalibration_required',note:'V3.3.0更改了CAMS湿基、SO₂和Cl⁻标准接口，V3.2.8腐蚀残差校准禁止沿用。'};
+  s.experienceCalibration={applied:false,reason:'height_and_corrosion_calibration_disabled_pending_independent_validation',note:'V1.0默认禁用历史高度经验校准与腐蚀残差校准；仅允许在实验性工程模型中经显式审批启用。'};
   s.engineeringFirstYearCorrosion=s.screeningFirstYearCorrosion;s.engineeringCorrosionClass=s.screeningCorrosionClass;
 
   const quality=Object.keys(FIELD_LABELS).map(key=>{const obj=['hs','tp','salinity'].includes(key)?ocean:['ss1','ss2','ss3','so2'].includes(key)?cams:weather;const q=fieldQuality(qualityValues[key],qualityFlags[key],{key,label:FIELD_LABELS[key],unit:FIELD_UNITS[key],...obj?.fieldMeta?.[key]});const raw=(obj?.[key]||[]).map(v=>valid(v,RANGES[key])),observed=raw.filter((v,i)=>Number.isFinite(v)&&(obj?.flags?.[key]?.[i]||'RAW')==='RAW').length;q.sourceCoveragePercent=time.length?100*observed/time.length:0;q.source=q.source||obj?.provenance?.source||'无有效数据';q.originalMissingPercent=100-q.sourceCoveragePercent;q.alignment=obj?.audit||null;return q;});
@@ -212,7 +258,7 @@ export function computeModel({weather,cams,ocean,gis,cfg={},overrides={},calibra
   ];
   for(const [key,label,unit,source] of derivedQuality){const values=out.map(r=>r[key]??null),flags=out.map(r=>!r.valid?'MISSING':key==='isoClDep'?(number(overrides.isoChlorideDep)!==null?'OVERRIDE':Number.isFinite(r.isoClDep)?'CALC':'MISSING'):key==='isoSo2Dep'?(number(overrides.so2Dep)!==null?'OVERRIDE':Number.isFinite(r.isoSo2Dep)?'CALC':'MISSING'):'EST');const q=fieldQuality(values,flags,{key,label,unit,source});q.sourceCoveragePercent=100*values.filter(Number.isFinite).length/Math.max(1,values.length);q.originalMissingPercent=100-q.sourceCoveragePercent;quality.push(q)}
 
-  const reasons=[];if(s.coveragePercent<95)reasons.push('关键气象有效覆盖率低于95%');if(!allYears&&historical)reasons.push('所选年度未全部满足有效数据要求');if(s.proxySaltHours>0)reasons.push('CAMS缺失粒径以Proxy逐Bin补齐；未把缺测当零');if(!out.some(r=>Number.isFinite(r.isoSo2Dep)))reasons.push('SO₂缺失：已取消Pd=1固定Fallback，ISO腐蚀率不输出');if(!out.some(r=>Number.isFinite(r.isoClDep)))reasons.push('ISO 9225湿烛等效Sd未验证：工程Cl⁻仅用于screening');if(out.some(r=>r.valid&&!r.wetDepAvailable&&r.rain>0))reasons.push('Wet deposition参数未完成校准：降雨湿沉降未并入总沉降，不再使用量纲不闭合旧公式');if(!stateContinuity)reasons.push('缺测/断档使表面盐库存连续性中断');if(gis?.provenance?.source?.includes('Natural Earth'))reasons.push('GIS仍为浏览器Fallback；复杂河口/港池需GSHHG Direct复核');reasons.push('V3.3.0禁用V3.2.8腐蚀残差校准，必须用同期元数据重新验证');
+  const reasons=[];if(s.coveragePercent<95)reasons.push('关键气象有效覆盖率低于95%');if(!allYears&&historical)reasons.push('所选年度未全部满足有效数据要求');if(s.proxySaltHours>0)reasons.push('CAMS缺失粒径以Proxy逐Bin补齐；未把缺测当零');if(!out.some(r=>Number.isFinite(r.isoSo2Dep)))reasons.push('SO₂缺失：已取消Pd=1固定Fallback，ISO腐蚀率不输出');if(!out.some(r=>Number.isFinite(r.isoClDep)))reasons.push('ISO 9225湿烛等效Sd未验证：工程Cl⁻仅用于screening');if(!s.isoDoseResponseDomain?.within)reasons.push('Pd/Sd/T/RH超出ISO 9223 Table 3剂量—响应函数推导区间；不输出区间内ISO估算');if(out.some(r=>r.valid&&!Number.isFinite(r.p)))reasons.push('气压缺失时不再使用1013.25 hPa代算SO₂体积浓度；Pd可能保持缺失');if(out.some(r=>r.valid&&!r.wetDepAvailable&&r.rain>0))reasons.push('Wet deposition参数未完成校准：降雨湿沉降未并入总沉降，不再使用量纲不闭合旧公式');if(!stateContinuity)reasons.push('缺测/断档使表面盐库存连续性中断');if(gis?.provenance?.source?.includes('Natural Earth'))reasons.push('GIS仍为浏览器Fallback；复杂河口/港池需GSHHG Direct复核');reasons.push('V3.3.0禁用V3.2.8腐蚀残差校准，必须用同期元数据重新验证');
   const inputGrade=s.coveragePercent<95?'D':quality.some(q=>q.estimated>0)||s.proxySaltHours>0?'C':quality.some(q=>q.interpolatedPercent>10)?'B':'A';
 
   return {summary:s,hourly:out,timeline:out.filter((_,i)=>i%Math.max(1,Math.ceil(out.length/1100))===0),annual,_annual:annual,quality,
@@ -222,7 +268,10 @@ export function computeModel({weather,cams,ocean,gis,cfg={},overrides={},calibra
     provenance:{weather:weather.provenance,cams:cams?.provenance||{type:'EST',source:'海盐Proxy'},ocean:ocean?.provenance||{type:'MISSING',source:'海洋数据不可用'},gis:gis?.provenance||{type:'MISSING'},corrosion:{type:s.isoFirstYearCorrosion===null?'MISSING':'CALC',source:'ISO 9223；仅标准等效Pd/Sd完整时输出'},experienceLocal:{type:'DISABLED',applied:false,reason:s.experienceCalibration.reason}},
     formulas:[
       {name:'CAMS RH80质量转干盐',expr:'Cdry=(q80/4.3)×ρ×10⁹×Fheight',type:'ECMWF数据基准换算'},
-      {name:'CAMS粒径RH归一化',expr:'d(RH)=d80×GF(RH)/GF(80%)',type:'避免RH80粒径二次吸湿'},
+      {name:'CAMS粒径RH归一化',expr:'d(RH)=(d80/1.99)×[1.99×GF(RH)/GF(80%)]；CAMS与Proxy共用同一基准',type:'ECMWF RH80粒径基准'},
+      {name:'铝材料单位转换',expr:'r_mass=ρ_Al×r_penetration；ρ以g/cm³、r以μm/a时，结果为g/(m²·a)',type:'ISO 9223 Table 2分级单位转换'},
+      {name:'颗粒终端沉降',expr:'Re_p=ρ_air v_t d_p/μ；按Re_p迭代修正阻力系数，不设置任意沉降速度上限',type:'Schiller–Naumann球形颗粒近似；形状效应待验证'},
+      {name:'ISO 9224长期腐蚀',expr:'D(t)=r_corr t^b (t≤20 a)；t>20 a按ISO 9224式(3)线性延伸',type:'ISO 9224:2012'},
       {name:'Proxy',expr:'C=K×FU×FHs×FS×Fdistance×Ffetch×Fheight；Fetch仅作用一次',type:'平台工程模型'},
       {name:'湿沉降',expr:'M=C×Heff×[1-exp(-ΛΔt)]；参数未校准时不并入总沉降',type:'量纲闭合研究模型'},
       {name:'SO₂ ISO输入',expr:'Pd=0.8Pc（或实测Override）；缺失时Pd=null',type:'ISO等效接口'},

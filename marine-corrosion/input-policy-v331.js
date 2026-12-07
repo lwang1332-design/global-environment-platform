@@ -1,4 +1,4 @@
-import {DEFAULTS,doseResponse,corrosionClass} from './model-v330.js';
+import {DEFAULTS,doseResponse,corrosionClass,toTable2CorrosionRate} from './model-v330.js';
 
 export const APP_VERSION='3.3.1';
 export const SCIENCE_MODEL_VERSION='3.3.0';
@@ -78,8 +78,8 @@ export function applyManualGisOverride(base,raw={}){
 export function screeningCorrosion({material='carbon_steel',pd,engineeringCl,rh,t}={}){
   const values=[pd,engineeringCl,rh,t].map(num);
   if(values.some(v=>v===null))return {ready:false,rate:null,corrosionClass:'N/A'};
-  const rate=doseResponse(material,values[0],values[1],values[2],values[3]);
-  return {ready:Number.isFinite(rate),rate,corrosionClass:corrosionClass(material,rate),basis:'ENGINEERING_SCREENING',warning:'工程Cl⁻沉降直接用于相对腐蚀筛查；不是ISO 9225湿烛等效Sd，不能标记为正式ISO 9223结果。'};
+  const penetration=doseResponse(material,values[0],values[1],values[2],values[3]),rate=toTable2CorrosionRate(material,penetration);
+  return {ready:Number.isFinite(rate),rate,penetrationRate:penetration,corrosionClass:corrosionClass(material,rate),basis:'ENGINEERING_SCREENING',warning:'工程Cl⁻沉降直接用于相对腐蚀筛查；不是ISO 9225湿烛等效Sd，不能标记为正式ISO 9223结果。'};
 }
 
 export function inputReadiness(raw={}){
