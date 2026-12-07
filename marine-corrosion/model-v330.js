@@ -128,7 +128,7 @@ export const REFERENCES=[
   {title:'ISO 9225:2012',url:'https://www.iso.org/standard/53501.html',scope:'SO₂和Cl⁻沉降测量及方法等效。'},
   {title:'ECMWF CAMS sea-salt basis',url:'https://confluence.ecmwf.int/spaces/CKB/pages/70951402/CAMS+global+sea+salt+aerosol+mixing+ratios',scope:'CAMS海盐质量与粒径按RH80表达；干质量因子4.3，RH80半径转干半径因子1.99。'},
   {title:'ISO 9224:2012',url:'https://www.iso.org/standard/53500.html',scope:'B1/B2时间指数、20年内幂函数与20年后保守线性延伸。'},
-  {title:'corrosionCalcData.csv 数据审计',url:'./calibration-audit.json',scope:'仅作空间参考/高度探索；V3.3模型变更后旧腐蚀校准不沿用。'}
+  {title:'corrosionCalcData.csv 数据审计',url:'./calibration-audit.json',scope:'仅作空间参考/高度探索；V1.0不自动沿用旧腐蚀校准。'}
 ];
 
 function readValue(obj,key,i){return valid(obj?.[key]?.[i],RANGES[key]);}
@@ -137,6 +137,22 @@ function cumulative(rows,key,scale=1){const a=rows.filter(x=>Number.isFinite(x[k
 function maximum(rows,key){const a=rows.map(x=>x[key]).filter(Number.isFinite);return a.length?Math.max(...a):null;}
 function continuousWet(rows){let longest=0,current=0,last=null;for(const r of rows){const ms=utcMs(r.time);if(last!==null&&ms-last>1.01*HOUR)current=0;current=r.wet===true?current+r.dt:0;longest=Math.max(longest,current);last=ms}return longest;}
 function sumFlag(rows,key){const a=rows.filter(x=>typeof x[key]==='boolean');return a.length?a.reduce((s,x)=>s+(x[key]?x.dt:0),0):null;}
+export function validateParameters(cfg={},overrides={}){
+  const errors=[],range=(key,lo,hi)=>{const v=Number(cfg[key]);if(!Number.isFinite(v)||v<lo||v>hi)errors.push(`${key}需为${lo}～${hi}`);};
+  range('height',2,150);range('designLife',1,100);range('minCoverage',.5,1);range('kappa',.1,3);range('chlorideFraction',0,1);range('washEfficiency',0,1);range('captureFactor',0,10);range('characteristicLength',.05,100);
+  range('aluminiumDensityGcm3',2.3,3.2);range('isoSo2ConcentrationFactor',0,2);range('camsDryMassFactor',.1,10);range('camsRadiusRatio80ToDry',1,3);
+  if(!['historical','current'].includes(cfg.mode))errors.push('mode必须为historical或current');
+  if(!['atmospheric','splash','tidal','submerged'].includes(cfg.exposureZone))errors.push('exposureZone不受支持');
+  if(!['carbon_steel','zinc','copper','aluminium'].includes(cfg.material))errors.push('material不受支持');
+  if(cfg.latitude!==undefined&&(!Number.isFinite(Number(cfg.latitude))||Math.abs(Number(cfg.latitude))>90))errors.push('纬度超出-90～90');
+  if(cfg.longitude!==undefined&&(!Number.isFinite(Number(cfg.longitude))||Math.abs(Number(cfg.longitude))>180))errors.push('经度超出-180～180');
+  if(cfg.requestedYears!==undefined&&(!Array.isArray(cfg.requestedYears)||cfg.requestedYears.length<1||cfg.requestedYears.length>5||cfg.requestedYears.some(y=>!Number.isInteger(Number(y))||Number(y)<1900||Number(y)>2100)||new Set(cfg.requestedYears.map(Number)).size!==cfg.requestedYears.length))errors.push('requestedYears必须为1～5个不重复的1900～2100整数年份');
+  const overrideRanges={so2Dep:[0,2000],isoChlorideDep:[0,5000],waveHeight:[0,30],salinity:[0,50]};
+  for(const [key,[lo,hi]] of Object.entries(overrideRanges)){const v=overrides?.[key];if(v!==undefined&&v!==null&&(!Number.isFinite(Number(v))||Number(v)<lo||Number(v)>hi))errors.push(`${key}覆盖值需为${lo}～${hi}`);}
+  if(errors.length)throw new Error('参数校验失败：'+errors.join('；'));
+  return true;
+}
+
 function periodSummary(rows,cfg,expectedHours){
   const validRows=rows.filter(x=>x.valid),hours=validRows.reduce((s,x)=>s+x.dt,0),coverage=expectedHours?hours/expectedHours:0,complete=coverage>=(cfg.minCoverage??.95);
   const material=cfg.material||'carbon_steel',atmospheric=(cfg.exposureZone||'atmospheric')==='atmospheric',historical=cfg.mode==='historical';
@@ -161,7 +177,7 @@ function periodSummary(rows,cfg,expectedHours){
 }
 
 export function computeModel({weather,cams,ocean,gis,cfg={},overrides={},calibrationModel=null}){
-  const P={...DEFAULTS,height:10,designLife:25,mode:'historical',exposureZone:'atmospheric',minCoverage:.95,...cfg};validateParameters(P,overrides);
+  const P={...DEFAULTS,height:10,designLife:25,mode:'historical',exposureZone:'atmospheric',minCoverage:.95,...cfg,experienceHeightCalibration:false};validateParameters(P,overrides);
   const time=weather?.time||[];if(!time.length)throw new Error('没有可计算的小时数据');
   const times=time.map(utcMs);if(times.some((t,i)=>!Number.isFinite(t)||(i>0&&t<=times[i-1])))throw new Error('计算时间轴必须按UTC递增且没有重复时间');
   const steps=times.slice(1).map((t,i)=>(t-times[i])/HOUR).filter(d=>d>0&&d<=1),nominalStep=steps.length?pct(steps,.5):1;
@@ -224,7 +240,7 @@ export function computeModel({weather,cams,ocean,gis,cfg={},overrides={},calibra
     const wetStart=wetState===true&&previousWet===false,dryStart=wetState===false&&previousWet===true;previousWet=wetState;
 
     const so2Conc=so2Mix===null||!Number.isFinite(rho)?null:so2Mix*rho*1e9,physicalSo2Dep=so2Conc===null?null:so2Conc*P.so2DepVelocity*86.4,isoSo2Dep=number(overrides.so2Dep)??isoSo2DepFromConcentration(so2Conc,P.isoSo2ConcentrationFactor);
-    const camsBinCount=mixes.filter(Number.isFinite).length;
+    const camsBinCount=binSource.slice(0,3).filter(source=>source==='CAMS_RH80_TO_DRY').length;
     const row={time:new Date(ms).toISOString(),dt,valid:true,t,td,rh,rain,p,cloud,sw,u10,u100,wind:u,wd,blh,rho,hs,tp,sal,upwindSeaDist,fetchKm,directionalSpreadKm:number(bin?.directionalSpreadKm),marinePercent:marine?100:0,distanceFactor:dFactor,fetchFactor:fFactor,
       airSalt,ss1:ci[0],ss2:ci[1],ss3:ci[2],spray20:ci[3]+ci[4],saltDep,clDep,isoClDep,previousSurfaceCl,inputCl,washed,resuspended,surfaceCl,ts,cond,tow,fog,wet:wetState,saltWet,wetStart,dryStart,so2Conc,physicalSo2Dep,isoSo2Dep,so2Dep:isoSo2Dep,
       coarsePct:saltDep?100*coarseDep/saltDep:0,dryDep,impactionDep,wetDep,wetDepAvailable,backgroundHeightFactor,sprayHeightFactor,camsAvailable:camsBinCount===3,camsBinCount,flags,rawInputs,effectiveInputs:values};
@@ -258,11 +274,11 @@ export function computeModel({weather,cams,ocean,gis,cfg={},overrides={},calibra
   ];
   for(const [key,label,unit,source] of derivedQuality){const values=out.map(r=>r[key]??null),flags=out.map(r=>!r.valid?'MISSING':key==='isoClDep'?(number(overrides.isoChlorideDep)!==null?'OVERRIDE':Number.isFinite(r.isoClDep)?'CALC':'MISSING'):key==='isoSo2Dep'?(number(overrides.so2Dep)!==null?'OVERRIDE':Number.isFinite(r.isoSo2Dep)?'CALC':'MISSING'):'EST');const q=fieldQuality(values,flags,{key,label,unit,source});q.sourceCoveragePercent=100*values.filter(Number.isFinite).length/Math.max(1,values.length);q.originalMissingPercent=100-q.sourceCoveragePercent;quality.push(q)}
 
-  const reasons=[];if(s.coveragePercent<95)reasons.push('关键气象有效覆盖率低于95%');if(!allYears&&historical)reasons.push('所选年度未全部满足有效数据要求');if(s.proxySaltHours>0)reasons.push('CAMS缺失粒径以Proxy逐Bin补齐；未把缺测当零');if(!out.some(r=>Number.isFinite(r.isoSo2Dep)))reasons.push('SO₂缺失：已取消Pd=1固定Fallback，ISO腐蚀率不输出');if(!out.some(r=>Number.isFinite(r.isoClDep)))reasons.push('ISO 9225湿烛等效Sd未验证：工程Cl⁻仅用于screening');if(!s.isoDoseResponseDomain?.within)reasons.push('Pd/Sd/T/RH超出ISO 9223 Table 3剂量—响应函数推导区间；不输出区间内ISO估算');if(out.some(r=>r.valid&&!Number.isFinite(r.p)))reasons.push('气压缺失时不再使用1013.25 hPa代算SO₂体积浓度；Pd可能保持缺失');if(out.some(r=>r.valid&&!r.wetDepAvailable&&r.rain>0))reasons.push('Wet deposition参数未完成校准：降雨湿沉降未并入总沉降，不再使用量纲不闭合旧公式');if(!stateContinuity)reasons.push('缺测/断档使表面盐库存连续性中断');if(gis?.provenance?.source?.includes('Natural Earth'))reasons.push('GIS仍为浏览器Fallback；复杂河口/港池需GSHHG Direct复核');reasons.push('V3.3.0禁用V3.2.8腐蚀残差校准，必须用同期元数据重新验证');
+  const reasons=[];if(s.coveragePercent<95)reasons.push('关键气象有效覆盖率低于95%');if(!allYears&&historical)reasons.push('所选年度未全部满足有效数据要求');if(s.proxySaltHours>0)reasons.push('CAMS缺失粒径以Proxy逐Bin补齐；未把缺测当零');if(!out.some(r=>Number.isFinite(r.isoSo2Dep)))reasons.push('SO₂缺失：已取消Pd=1固定Fallback，ISO腐蚀率不输出');if(!out.some(r=>Number.isFinite(r.isoClDep)))reasons.push('ISO 9225湿烛等效Sd未验证：工程Cl⁻仅用于screening');if(!s.isoDoseResponseDomain?.within)reasons.push('Pd/Sd/T/RH超出ISO 9223 Table 3剂量—响应函数推导区间；不输出区间内ISO估算');if(out.some(r=>r.valid&&!Number.isFinite(r.p)))reasons.push('气压缺失时不再使用1013.25 hPa代算SO₂体积浓度；Pd可能保持缺失');if(out.some(r=>r.valid&&!r.wetDepAvailable&&r.rain>0))reasons.push('Wet deposition参数未完成校准：降雨湿沉降未并入总沉降，不再使用量纲不闭合旧公式');if(!stateContinuity)reasons.push('缺测/断档使表面盐库存连续性中断');if(gis?.provenance?.source?.includes('Natural Earth'))reasons.push('GIS仍为浏览器Fallback；复杂河口/港池需GSHHG Direct复核');reasons.push('V1.0默认禁用历史高度经验校准与腐蚀残差校准，必须使用同期独立数据重新验证');
   const inputGrade=s.coveragePercent<95?'D':quality.some(q=>q.estimated>0)||s.proxySaltHours>0?'C':quality.some(q=>q.interpolatedPercent>10)?'B':'A';
 
   return {summary:s,hourly:out,timeline:out.filter((_,i)=>i%Math.max(1,Math.ceil(out.length/1100))===0),annual,_annual:annual,quality,
-    qualityAssessment:{inputGrade,rules:{A:'关键气象覆盖≥95%，无工程估算，单变量插值≤10%',B:'关键气象覆盖≥95%，无工程估算，部分变量插值>10%',C:'关键气象覆盖≥95%，存在Proxy/工程估算',D:'关键气象覆盖<95%，不提供年度定量结论'},reasons,modelEvidence:'V3.3.0科学模型变更后等待同期独立验证；旧校准不沿用',confidenceInterval:null,confidenceIntervalReason:'未建立V3.3.0经验证误差分布'},
+    qualityAssessment:{inputGrade,rules:{A:'关键气象覆盖≥95%，无工程估算，单变量插值≤10%',B:'关键气象覆盖≥95%，无工程估算，部分变量插值>10%',C:'关键气象覆盖≥95%，存在Proxy/工程估算',D:'关键气象覆盖<95%，不提供年度定量结论'},reasons,modelEvidence:'V1.0科学模型整改后等待同期独立验证；历史校准不自动沿用',confidenceInterval:null,confidenceIntervalReason:'未建立V3.3.0经验证误差分布'},
     project:{latitude:P.latitude,longitude:P.longitude,height:P.height,material:s.material,exposureZone:s.exposureZone,mode:P.mode,designLife:P.designLife,years:historical?requestedYears:[],year:historical&&requestedYears.length===1?requestedYears[0]:null,periodYears:historical?requestedYears.length:null,name:P.projectName||''},
     inputSnapshot:{modelVersion:MODEL_VERSION,cfg:P,overrides:structuredClone(overrides),calibrationVersion:null},inputData:{weather,cams,ocean,gis},calibrationModel:null,
     provenance:{weather:weather.provenance,cams:cams?.provenance||{type:'EST',source:'海盐Proxy'},ocean:ocean?.provenance||{type:'MISSING',source:'海洋数据不可用'},gis:gis?.provenance||{type:'MISSING'},corrosion:{type:s.isoFirstYearCorrosion===null?'MISSING':'CALC',source:'ISO 9223；仅标准等效Pd/Sd完整时输出'},experienceLocal:{type:'DISABLED',applied:false,reason:s.experienceCalibration.reason}},
