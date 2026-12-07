@@ -1,0 +1,31 @@
+name: Marine Corrosion V1.0 Scientific Tests
+
+on:
+  push:
+    branches:
+      - work/marine-corrosion-v1.0
+      - main
+    paths:
+      - 'marine-corrosion/**'
+      - '.github/workflows/marine-corrosion-v1.0.yml'
+  pull_request:
+    paths:
+      - 'marine-corrosion/**'
+      - '.github/workflows/marine-corrosion-v1.0.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scientific-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Run V1.0 scientific regression tests
+        run: node --test marine-corrosion/tests/v1.0-science.test.mjs

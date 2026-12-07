@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  MODEL_VERSION, DEFAULTS, validateParameters, computeModel,
+  toTable2CorrosionRate, corrosionClass, chlorideClass,
+  doseResponseDomainStatus, iso9224Attack, iso9224Forecast,
+  settlingVelocity, particleReynolds, camsAmbientDiameter,
+  proxyAmbientDiameter, windAtHeight
+} from '../model-v330.js';
+
+test('V1.0 scientific kernel and guarded defaults',()=>{
+  assert.equal(MODEL_VERSION,'1.0.0');
+  assert.equal(DEFAULTS.experienceHeightCalibration,false);
+  assert.equal(DEFAULTS.camsRadiusRatio80ToDry,1.99);
+  assert.equal(validateParameters({...DEFAULTS,height:10,designLife:25,minCoverage:.95,mode:'historical',exposureZone:'atmospheric',material:'carbon_steel'}),true);
+  assert.throws(()=>validateParameters({...DEFAULTS,height:151,designLife:25,minCoverage:.95,mode:'historical',exposureZone:'atmospheric',material:'carbon_steel'}),/参数校验失败/);
+});
+
+test('aluminium penetration rate converts to Table 2 mass loss unit before classification',()=>{
+  assert.equal(toTable2CorrosionRate('aluminium',1,2.70),2.70);
+  assert.equal(toTable2CorrosionRate('carbon_steel',1,2.70),1);
+  assert.equal(corrosionClass('aluminium',2.70),'C4');
+  assert.equal(corrosionClass('aluminium',.60),'C2');
+});
+
+test('chloride deposition classes enforce S3 upper bound',()=>{
+  assert.equal(chlorideClass(3),'S0');
+  assert.equal(chlorideClass(60),'S1');
+  assert.equal(chlorideClass(300),'S2');
+  assert.equal(chlorideClass(1500),'S3');
+  assert.equal(chlorideClass(1500.001),'OUT_OF_SCOPE');
+  assert.equal(chlorideClass(-.1),'INVALID');
+});
+
+test('CAMS and Proxy particles share one RH80-normalized diameter basis',()=>{
+  for(const rh of [40,60,80,90]){
+    for(let bin=0;bin<3;bin++){
+      assert.ok(Math.abs(camsAmbientDiameter(bin,rh,1.1)-proxyAmbientDiameter(bin,rh,1.1,1.99))<1e-12);
+    }
+  }
+});
+
+test('nonlinear terminal settling uses Reynolds correction and has no arbitrary 0.16 m/s cap',()=>{
+  const v=settlingVelocity(75,1.2,1.81e-5,2160);
+  assert.ok(Number.isFinite(v));
+  assert.ok(v>.16);
+  assert.ok(particleReynolds(v,75,1.2,1.81e-5)>1);
+  const d=75e-6,lambda=.066e-6,cc=1+(2*lambda/d)*(1.257+.4*Math.exp(-1.1*d/(2*lambda)));
+  const stokes=((2160-1.2)*9.80665*d*d*cc)/(18*1.81e-5);
+  assert.ok(v<stokes);
+});
+
+test('wind profile adjusts below and above 10 m when paired wind data exist',()=>{
+  assert.ok(windAtHeight(5,8,5)<5);
+  assert.ok(windAtHeight(5,8,50)>5);
+  assert.equal(windAtHeight(5,null,5),5);
+});
+
+test('ISO 9223 dose-response domain is explicit and non-extrapolating',()=>{
+  assert.equal(doseResponseDomainStatus({t:15,rh:75,pd:5,sd:30}).within,true);
+  const outside=doseResponseDomainStatus({t:30,rh:75,pd:5,sd:30});
+  assert.equal(outside.within,false);
+  assert.equal(outside.outside[0].key,'temperatureC');
+});
+
+test('ISO 9224 B1/B2 and >20-year conservative linear extension',()=>{
+  const b1=20**.523;
+  const b2=20**.575;
+  assert.ok(Math.abs(iso9224Attack(1,'carbon_steel',20,'B1')-b1)<1e-12);
+  assert.ok(Math.abs(iso9224Attack(1,'carbon_steel',20,'B2')-b2)<1e-12);
+  const expected25=b1+.523*(20**(.523-1))*5;
+  assert.ok(Math.abs(iso9224Attack(1,'carbon_steel',25,'B1')-expected25)<1e-12);
+  const f=iso9224Forecast(1,'carbon_steel',25);
+  assert.equal(f.standard,'ISO 9224:2012');
+  assert.ok(f.years.some(x=>x.year===25&&x.extensionBeyond20===true));
+});
+
+test('missing pressure cannot be silently replaced by sea-level pressure for SO2 Pc/Pd',()=>{
+  const time=['2024-01-01T00:00:00Z','2024-01-01T01:00:00Z'];
+  const repeated=(v)=>[v,v];
+  const weather={
+    time,t:repeated(20),td:repeated(15),rh:repeated(75),rain:repeated(0),
+    u10:repeated(5),u100:repeated(8),wd:repeated(90),pressure:[null,null],
+    cloud:repeated(50),sw:repeated(100),blh:repeated(800),
+    provenance:{source:'test-weather',type:'TEST'}
+  };
+  const cams={time,ss1:repeated(1e-9),ss2:repeated(1e-9),ss3:repeated(1e-9),so2:repeated(1e-9),provenance:{source:'test-cams',type:'TEST'}};
+  const ocean={time,hs:repeated(1.5),tp:repeated(7),salinity:repeated(35),provenance:{source:'test-ocean',type:'TEST'}};
+  const result=computeModel({
+    weather,cams,ocean,gis:{distanceToCoastKm:10,provenance:{source:'test-gis'}},
+    cfg:{mode:'historical',requestedYears:[2024],height:10,designLife:25,minCoverage:.95,material:'carbon_steel',exposureZone:'atmospheric',latitude:0,longitude:0},
+    overrides:{}
+  });
+  assert.equal(result.hourly[0].p,null);
+  assert.equal(result.hourly[0].rho,null);
+  assert.equal(result.hourly[0].so2Conc,null);
+  assert.equal(result.hourly[0].isoSo2Dep,null);
+});
