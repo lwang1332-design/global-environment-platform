@@ -3,10 +3,12 @@ import {RunCoordinator as RunCoordinator330,DataCache,abortable,computeInWorker,
 import {fetchCamsSo2Auto,mergeAutoSo2} from './sources-v332.js';
 
 export {DataCache,abortable,computeInWorker,mergeEnvironments};
-export const DATA_VERSION='3.3.2';
+export const DATA_VERSION='1.0.0';
 
 function coverage(series){
   if(!series?.time?.length)return 0;
+  const sourceCoverage=Number(series.fieldMeta?.so2?.sourceCoveragePercent);
+  if(Number.isFinite(sourceCoverage))return Math.max(0,Math.min(1,sourceCoverage/100));
   return (series.so2||[]).filter(v=>number(v)!==null).length/series.time.length;
 }
 

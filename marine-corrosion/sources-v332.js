@@ -11,20 +11,33 @@ function configuredUrl(explicit){
 }
 
 function monthlyToHourly(data,baseTimes){
-  const byMonth=new Map();
+  const byMonth=new Map(),expectedMonths=new Set(baseTimes.map(t=>new Date(t).toISOString().slice(0,7))),sourceMonths=new Set();
+  let sourceSampleCount=0;
   for(let i=0;i<(data.time||[]).length;i++){
-    const d=new Date(data.time[i]);const v=number(data.so2?.[i]);
-    if(Number.isFinite(d.getTime())&&v!==null)byMonth.set(d.getUTCMonth()+1,v);
+    const d=new Date(data.time[i]),v=number(data.so2?.[i]);
+    if(!Number.isFinite(d.getTime()))continue;
+    const key=d.toISOString().slice(0,7);
+    if(!expectedMonths.has(key))continue;
+    sourceSampleCount++;
+    if(v!==null){byMonth.set(key,v);sourceMonths.add(key)}
   }
-  const so2=baseTimes.map(t=>{const d=new Date(t);return Number.isFinite(d.getTime())?byMonth.get(d.getUTCMonth()+1)??null:null});
-  return {time:[...baseTimes],so2,flags:{so2:so2.map(v=>v===null?'MISSING':'DATA')},fieldMeta:{so2:{source:'CAMS EAC4 monthly reanalysis',unit:'kg/kg',originalUnit:data.units?.upstream||'kg kg**-1',unitBasis:'ADS API / lowest model level 60',resolution:data.resolution||'0.75° monthly mean',temporalHandling:'monthly mean expanded to each UTC hour of the same month'}},provenance:{type:'DATA/REANALYSIS',source:'CAMS EAC4 monthly reanalysis',dataset:data.dataset,modelLevel:data.modelLevel,grid:data.grid||null,resolution:data.resolution,retrievedAt:data.retrievedAt,autoSo2:true}};
+  const so2=baseTimes.map(t=>{const d=new Date(t);return Number.isFinite(d.getTime())?byMonth.get(d.toISOString().slice(0,7))??null:null});
+  const missingMonths=[...expectedMonths].filter(key=>!sourceMonths.has(key)).sort();
+  const sourceCoveragePercent=expectedMonths.size?100*sourceMonths.size/expectedMonths.size:0;
+  const effectiveTimeCoveragePercent=so2.length?100*so2.filter(v=>number(v)!==null).length/so2.length:0;
+  return {time:[...baseTimes],so2,flags:{so2:so2.map(v=>v===null?'MISSING':'DATA')},fieldMeta:{so2:{source:'CAMS EAC4 monthly reanalysis',unit:'kg/kg',originalUnit:data.units?.upstream||'kg kg**-1',unitBasis:'ADS API / lowest model level 60',resolution:data.resolution||'0.75° monthly mean',sourceTemporalResolution:'monthly',sourceSampleCount,validSampleCount:sourceMonths.size,expectedSampleCount:expectedMonths.size,sourceCoveragePercent,effectiveTimeCoveragePercent,missingMonths,temporalHandling:'monthly mean aligned to each UTC hour of the matching YYYY-MM; hourly expansion is not an hourly observation'}},provenance:{type:'DATA/REANALYSIS',source:'CAMS EAC4 monthly reanalysis',dataset:data.dataset,modelLevel:data.modelLevel,grid:data.grid||null,resolution:data.resolution,retrievedAt:data.retrievedAt,sourceSampleCount,validSampleCount:sourceMonths.size,expectedSampleCount:expectedMonths.size,sourceCoveragePercent,autoSo2:true}};
 }
 
 function forecastToHourly(data,baseTimes){
   const raw={time:data.time||[],so2:(data.so2||[]).map(v=>number(v))};
   const a=alignSeries(baseTimes,raw,['so2'],{maxGapHours:6});
-  a.fieldMeta={so2:{source:'CAMS Global atmospheric composition forecast',unit:'kg/kg',originalUnit:data.units?.upstream||'kg kg**-1',unitBasis:'ADS API / lowest model level 137',resolution:data.resolution||'~0.4° / 3 h',temporalHandling:'3 h CAMS forecast linearly aligned to platform hourly axis within bounded gaps'}};
-  a.provenance={type:'DATA/FORECAST',source:'CAMS Global atmospheric composition forecast',dataset:data.dataset,modelLevel:data.modelLevel,cycle:data.cycle,grid:data.grid||null,resolution:data.resolution,retrievedAt:data.retrievedAt,autoSo2:true};
+  const validSampleCount=raw.so2.filter(v=>number(v)!==null).length;
+  const first=raw.time.length?new Date(raw.time[0]).getTime():NaN,last=raw.time.length?new Date(raw.time.at(-1)).getTime():NaN;
+  const expectedSampleCount=Number.isFinite(first)&&Number.isFinite(last)&&last>=first?Math.floor((last-first)/(3*3600000))+1:raw.time.length;
+  const sourceCoveragePercent=expectedSampleCount?100*validSampleCount/expectedSampleCount:0;
+  const effectiveTimeCoveragePercent=a.so2?.length?100*a.so2.filter(v=>number(v)!==null).length/a.so2.length:0;
+  a.fieldMeta={so2:{source:'CAMS Global atmospheric composition forecast',unit:'kg/kg',originalUnit:data.units?.upstream||'kg kg**-1',unitBasis:'ADS API / lowest model level 137',resolution:data.resolution||'~0.4° / 3 h',sourceTemporalResolution:'3-hour',sourceSampleCount:raw.time.length,validSampleCount,expectedSampleCount,sourceCoveragePercent,effectiveTimeCoveragePercent,temporalHandling:'3 h CAMS forecast linearly aligned to platform hourly axis within bounded gaps'}};
+  a.provenance={type:'DATA/FORECAST',source:'CAMS Global atmospheric composition forecast',dataset:data.dataset,modelLevel:data.modelLevel,cycle:data.cycle,grid:data.grid||null,resolution:data.resolution,retrievedAt:data.retrievedAt,sourceSampleCount:raw.time.length,validSampleCount,expectedSampleCount,sourceCoveragePercent,autoSo2:true};
   return a;
 }
 
