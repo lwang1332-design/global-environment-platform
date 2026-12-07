@@ -138,15 +138,17 @@ function maximum(rows,key){const a=rows.map(x=>x[key]).filter(Number.isFinite);r
 function continuousWet(rows){let longest=0,current=0,last=null;for(const r of rows){const ms=utcMs(r.time);if(last!==null&&ms-last>1.01*HOUR)current=0;current=r.wet===true?current+r.dt:0;longest=Math.max(longest,current);last=ms}return longest;}
 function sumFlag(rows,key){const a=rows.filter(x=>typeof x[key]==='boolean');return a.length?a.reduce((s,x)=>s+(x[key]?x.dt:0),0):null;}
 export function validateParameters(cfg={},overrides={}){
-  const errors=[],range=(key,lo,hi)=>{const v=Number(cfg[key]);if(!Number.isFinite(v)||v<lo||v>hi)errors.push(`${key}需为${lo}～${hi}`);};
+  const P={...DEFAULTS,height:10,designLife:25,mode:'historical',exposureZone:'atmospheric',minCoverage:.95,material:'carbon_steel',...cfg};
+  const errors=[],range=(key,lo,hi)=>{const v=Number(P[key]);if(!Number.isFinite(v)||v<lo||v>hi)errors.push(`${key}需为${lo}～${hi}`);};
   range('height',2,150);range('designLife',1,100);range('minCoverage',.5,1);range('kappa',.1,3);range('chlorideFraction',0,1);range('washEfficiency',0,1);range('captureFactor',0,10);range('characteristicLength',.05,100);
   range('aluminiumDensityGcm3',2.3,3.2);range('isoSo2ConcentrationFactor',0,2);range('camsDryMassFactor',.1,10);range('camsRadiusRatio80ToDry',1,3);
-  if(!['historical','current'].includes(cfg.mode))errors.push('mode必须为historical或current');
-  if(!['atmospheric','splash','tidal','submerged'].includes(cfg.exposureZone))errors.push('exposureZone不受支持');
-  if(!['carbon_steel','zinc','copper','aluminium'].includes(cfg.material))errors.push('material不受支持');
-  if(cfg.latitude!==undefined&&(!Number.isFinite(Number(cfg.latitude))||Math.abs(Number(cfg.latitude))>90))errors.push('纬度超出-90～90');
-  if(cfg.longitude!==undefined&&(!Number.isFinite(Number(cfg.longitude))||Math.abs(Number(cfg.longitude))>180))errors.push('经度超出-180～180');
-  if(cfg.requestedYears!==undefined&&(!Array.isArray(cfg.requestedYears)||cfg.requestedYears.length<1||cfg.requestedYears.length>5||cfg.requestedYears.some(y=>!Number.isInteger(Number(y))||Number(y)<1900||Number(y)>2100)||new Set(cfg.requestedYears.map(Number)).size!==cfg.requestedYears.length))errors.push('requestedYears必须为1～5个不重复的1900～2100整数年份');
+  if(!['historical','current'].includes(P.mode))errors.push('mode必须为historical或current');
+  if(!['atmospheric','splash','tidal','submerged'].includes(P.exposureZone))errors.push('exposureZone不受支持');
+  if(!['carbon_steel','zinc','copper','aluminium'].includes(P.material))errors.push('material不受支持');
+  if(P.latitude!==undefined&&(!Number.isFinite(Number(P.latitude))||Math.abs(Number(P.latitude))>90))errors.push('纬度超出-90～90');
+  if(P.longitude!==undefined&&(!Number.isFinite(Number(P.longitude))||Math.abs(Number(P.longitude))>180))errors.push('经度超出-180～180');
+  if(P.requestedYears!==undefined&&(!Array.isArray(P.requestedYears)||P.requestedYears.length<1||P.requestedYears.length>5||P.requestedYears.some(y=>!Number.isInteger(Number(y))||Number(y)<1900||Number(y)>2100)||new Set(P.requestedYears.map(Number)).size!==P.requestedYears.length))errors.push('requestedYears必须为1～5个不重复的1900～2100整数年份');
+  if(P.isoChlorideEquivalentFactor!==null&&P.isoChlorideEquivalentFactor!==undefined&&(!Number.isFinite(Number(P.isoChlorideEquivalentFactor))||Number(P.isoChlorideEquivalentFactor)<0||Number(P.isoChlorideEquivalentFactor)>10000))errors.push('isoChlorideEquivalentFactor需为0～10000');
   const overrideRanges={so2Dep:[0,2000],isoChlorideDep:[0,5000],waveHeight:[0,30],salinity:[0,50]};
   for(const [key,[lo,hi]] of Object.entries(overrideRanges)){const v=overrides?.[key];if(v!==undefined&&v!==null&&(!Number.isFinite(Number(v))||Number(v)<lo||Number(v)>hi))errors.push(`${key}覆盖值需为${lo}～${hi}`);}
   if(errors.length)throw new Error('参数校验失败：'+errors.join('；'));
