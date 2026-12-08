@@ -116,9 +116,18 @@ export function mergeAutoSo2(cams,auto){
   const fields=CAMS_FIELDS.filter(field=>Array.isArray(auto[field]));
   const mergedFlags={...(base.flags||{})},mergedMeta={...(base.fieldMeta||{})},merged={...base,time:[...auto.time]};
   for(const field of fields){
-    merged[field]=[...auto[field]];
-    mergedFlags[field]=[...(auto.flags?.[field]||Array(n).fill('MISSING'))];
-    mergedMeta[field]={...(auto.fieldMeta?.[field]||{})};
+    const autoValues=auto[field],baseValues=Array.isArray(base[field])?base[field]:Array(n).fill(null);
+    const autoHasAny=autoValues.some(v=>number(v)!==null);
+    if(!autoHasAny&&Array.isArray(base[field]))continue;
+    merged[field]=autoValues.map((v,i)=>number(v)!==null?v:(number(baseValues[i])!==null?baseValues[i]:null));
+    mergedFlags[field]=merged[field].map((v,i)=>number(autoValues[i])!==null?(auto.flags?.[field]?.[i]||'DATA'):(number(baseValues[i])!==null?(base.flags?.[field]?.[i]||'RAW'):'MISSING'));
+    const baseMeta=base.fieldMeta?.[field]||{},autoMeta=auto.fieldMeta?.[field]||{};
+    mergedMeta[field]={
+      ...baseMeta,...autoMeta,
+      source:[baseMeta.source,autoMeta.source].filter(Boolean).join(' + ')||auto.provenance?.source||'CAMS Auto',
+      effectiveTimeCoveragePercent:merged[field].length?100*merged[field].filter(v=>number(v)!==null).length/merged[field].length:0,
+      sourceCoverageBySource:{...(baseMeta.sourceCoverageBySource||{}),...(autoMeta.sourceCoveragePercent!==undefined?{camsAuto: autoMeta.sourceCoveragePercent}:{})}
+    };
   }
   merged.flags=mergedFlags;merged.fieldMeta=mergedMeta;
   merged.provenance={...(base.provenance||{}),type:'MIXED',source:[base.provenance?.source,auto.provenance?.source].filter(Boolean).join(' + '),camsAuto:auto.provenance};
