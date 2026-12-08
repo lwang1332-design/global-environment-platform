@@ -1,6 +1,6 @@
 import {alignSeries,number,utcMs,hourAxis,gridInfo,checkAbort,delay,abortError} from './data-quality.js';
 export {alignSeries};
-export const DIRECT_URL='https://global-marine-corrosion-direct-v322-lwang1332-4885.vercel.app/api/direct';
+export const DIRECT_URL='https://global-marine-corrosion-direct-v332.vercel.app/api/direct';
 export class SourceError extends Error{constructor(code,message,status=null){super(message);this.name='SourceError';this.code=code;this.status=status}}
 export function classifyError(status,body=''){
   if(status===401||status===403)return 'AUTH';if(status===404)return /DEPLOYMENT_NOT_FOUND/.test(body)?'DEPLOYMENT_MISSING':'NOT_FOUND';if(status===429)return 'RATE_LIMIT';if(status>=500)return 'UPSTREAM';return 'DATA_UNAVAILABLE';

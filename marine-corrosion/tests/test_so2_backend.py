@@ -13,8 +13,13 @@ class TestCamsSo2Requests(unittest.TestCase):
         x=so2.build_eac4_request(2025,10.9,106.6)
         self.assertEqual(x['dataset'],'cams-global-reanalysis-eac4-monthly')
         r=x['request']
-        self.assertEqual(r['variable'],['sulphur_dioxide'])
+        self.assertEqual(r['variable'],list(so2.CAMS_ADS_VARIABLES.values()))
         self.assertEqual(r['model_level'],['60'])
+        self.assertEqual(r['variable'][1:],[
+            'sea_salt_aerosol_0.03-0.5um_mixing_ratio',
+            'sea_salt_aerosol_0.5-5um_mixing_ratio',
+            'sea_salt_aerosol_5-20um_mixing_ratio',
+        ])
         self.assertEqual(r['year'],['2025'])
         self.assertEqual(len(r['month']),12)
         self.assertEqual(r['product_type'],['monthly_mean'])
@@ -29,6 +34,7 @@ class TestCamsSo2Requests(unittest.TestCase):
         r=x['request']
         self.assertEqual(r['variable'],['sulphur_dioxide'])
         self.assertEqual(r['model_level'],['137'])
+        self.assertEqual(r['variable'],list(so2.CAMS_ADS_VARIABLES.values()))
         self.assertEqual(r['date'],['2026-09-13'])
         self.assertEqual(r['time'],['00:00'])
         self.assertEqual(r['type'],['forecast'])
@@ -36,6 +42,14 @@ class TestCamsSo2Requests(unittest.TestCase):
         self.assertEqual(r['leadtime_hour'][-1],'120')
         self.assertTrue(all(int(b)-int(a)==3 for a,b in zip(r['leadtime_hour'],r['leadtime_hour'][1:])))
         self.assertEqual(r['data_format'],'netcdf_zip')
+
+    def test_cams_field_aliases_and_rh80_basis_are_explicit(self):
+        self.assertEqual(so2.CAMS_ADS_VARIABLES['ss1'],'sea_salt_aerosol_0.03-0.5um_mixing_ratio')
+        self.assertEqual(so2.CAMS_ADS_VARIABLES['ss2'],'sea_salt_aerosol_0.5-5um_mixing_ratio')
+        self.assertEqual(so2.CAMS_ADS_VARIABLES['ss3'],'sea_salt_aerosol_5-20um_mixing_ratio')
+        self.assertEqual(so2._canonical_mixing_ratio_unit('kg kg**-1'),'kg kg**-1')
+        self.assertEqual(so2._canonical_mixing_ratio_unit('kg/kg'),'kg/kg')
+        with self.assertRaises(RuntimeError): so2._canonical_mixing_ratio_unit('g/kg')
 
     def test_latest_cycle_has_eight_hour_safety_lag(self):
         now=datetime(2026,9,13,13,30,tzinfo=timezone.utc)

@@ -20,8 +20,8 @@ export function mergeEnvironments(environments){
   fields.forEach(f=>{
    out[f]=[];out.flags[f]=[];
    const metas=environments.map(e=>({year:e.year,meta:e[key]?.fieldMeta?.[f],hours:e[key]?.time?.length||0,expectedMonths:new Set((e.weather?.time||[]).map(t=>{const d=new Date(t);return Number.isFinite(d.getTime())?d.toISOString().slice(0,7):null}).filter(Boolean))})).filter(x=>x.meta);
-   const meta={...first.fieldMeta?.[f],source:[...new Set(metas.map(x=>x.meta.source).filter(Boolean))].join(' / ')};
-   if(f==='so2'&&environments.some(e=>e[key]?.fieldMeta?.so2?.sourceTemporalResolution==='monthly')){
+   const firstMeta=environments.find(e=>e[key]?.fieldMeta?.[f])?.[key]?.fieldMeta?.[f];const meta={...(firstMeta||{}),source:[...new Set(metas.map(x=>x.meta.source).filter(Boolean))].join(' / ')};
+   if(['so2','ss1','ss2','ss3'].includes(f)&&environments.some(e=>e[key]?.fieldMeta?.[f]?.sourceTemporalResolution==='monthly')){
     const perYear=environments.map(e=>{
      const months=new Set((e.weather?.time||[]).map(t=>{const d=new Date(t);return Number.isFinite(d.getTime())?d.toISOString().slice(0,7):null}).filter(Boolean));
      const m=e[key]?.fieldMeta?.so2||{},monthly=m.sourceTemporalResolution==='monthly';
@@ -36,7 +36,7 @@ export function mergeEnvironments(environments){
     const effectiveTimeCoveragePercent=hours?environments.reduce((s,e)=>s+(Number(e[key]?.fieldMeta?.so2?.effectiveTimeCoveragePercent)||0)*(e.weather?.time?.length||0),0)/hours:0;
     meta.sourceTemporalResolution='monthly';meta.sourceSampleCount=sourceSampleCount;meta.validSampleCount=validSampleCount;meta.expectedSampleCount=expectedSampleCount;meta.sourceCoveragePercent=expectedSampleCount?100*validSampleCount/expectedSampleCount:0;meta.effectiveTimeCoveragePercent=effectiveTimeCoveragePercent;meta.perYear=perYear;
     meta.missingMonths=perYear.flatMap(x=>(x.missingMonths||[]).map(m=>/^\\d{4}-\\d{2}$/.test(String(m))?String(m):x.year?String(x.year)+'-'+String(m).slice(-2):String(m)));
-   }else if(f==='so2'&&metas.length){
+   }else if(['so2','ss1','ss2','ss3'].includes(f)&&metas.length){
     meta.sourceSampleCount=metas.reduce((s,x)=>s+(Number(x.meta.sourceSampleCount)||0),0);meta.validSampleCount=metas.reduce((s,x)=>s+(Number(x.meta.validSampleCount)||0),0);meta.expectedSampleCount=metas.reduce((s,x)=>s+(Number(x.meta.expectedSampleCount)||0),0);meta.sourceCoveragePercent=meta.expectedSampleCount?100*meta.validSampleCount/meta.expectedSampleCount:0;
    }
    out.fieldMeta[f]=meta;

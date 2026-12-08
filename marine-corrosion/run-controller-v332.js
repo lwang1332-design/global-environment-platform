@@ -5,11 +5,11 @@ import {fetchCamsSo2Auto,mergeAutoSo2} from './sources-v332.js';
 export {DataCache,abortable,computeInWorker,mergeEnvironments};
 export const DATA_VERSION='1.0.0';
 
-function coverage(series){
+function coverage(series,field='so2'){
   if(!series?.time?.length)return 0;
-  const sourceCoverage=Number(series.fieldMeta?.so2?.sourceCoveragePercent);
+  const sourceCoverage=Number(series.fieldMeta?.[field]?.sourceCoveragePercent);
   if(Number.isFinite(sourceCoverage))return Math.max(0,Math.min(1,sourceCoverage/100));
-  return (series.so2||[]).filter(v=>number(v)!==null).length/series.time.length;
+  return (series[field]||[]).filter(v=>number(v)!==null).length/series.time.length;
 }
 
 export class RunCoordinator extends RunCoordinator330{
@@ -43,7 +43,9 @@ export class RunCoordinator extends RunCoordinator330{
     }else emit({stage:'cams-so2',year,detail:'已复用CAMS SO₂ Auto缓存',cached:true});
 
     if(so2){env.cams=mergeAutoSo2(env.cams,so2);env.revision+='|so2-'+(so2.provenance?.retrievedAt||Date.now());}
-    const ratio=coverage(so2);
+    const ratio=coverage(so2,'so2');
+    const seaSaltCoverage=Object.fromEntries(['ss1','ss2','ss3'].map(field=>[field,coverage(so2,field)*100]));
+    const seaSaltMinimumCoverage=Math.min(...Object.values(seaSaltCoverage));
     env.services={...(env.services||{}),camsSo2:{
       configured:so2?true:so2Error?.code==='NOT_CONFIGURED'?false:null,
       status:ratio>=.95?'valid_data':ratio>0?'partial_data':so2Error?.code==='PENDING'?'pending':'missing',
@@ -54,6 +56,14 @@ export class RunCoordinator extends RunCoordinator330{
       retrievedAt:so2?.provenance?.retrievedAt||null,
       error:so2Error,
       policy:'缺失时保持MISSING；不恢复Pd=1固定Fallback；ADS长任务可恢复续跑'
+    },camsSeaSaltAuto:{
+      configured:so2?true:so2Error?.code==='NOT_CONFIGURED'?false:null,
+      status:seaSaltMinimumCoverage>=95?'valid_data':seaSaltMinimumCoverage>0?'partial_data':so2Error?.code==='PENDING'?'pending':'missing',
+      coveragePercent:seaSaltMinimumCoverage,perBinCoveragePercent:seaSaltCoverage,
+      source:so2?.provenance?.source||'CAMS sea-salt Auto',dataset:so2?.provenance?.dataset||null,
+      modelLevel:so2?.provenance?.modelLevel||null,retrievedAt:so2?.provenance?.retrievedAt||null,
+      massBasis:'RH80',dryMassFactor:4.3,radiusRatio80ToDry:1.99,
+      policy:'SS1/SS2/SS3按RH80质量混合比接入；模型负责干盐质量与环境RH粒径转换；缺测逐Bin显式Proxy补齐'
     }};
     env.retrievedAt=new Date().toISOString();
     return env;
