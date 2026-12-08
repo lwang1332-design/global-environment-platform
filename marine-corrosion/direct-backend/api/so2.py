@@ -71,7 +71,7 @@ def build_forecast_request(lat, lon, cycle=None):
     return {
         "dataset": "cams-global-atmospheric-composition-forecasts",
         "request": {
-            "variable": ["sulphur_dioxide"],
+            "variable": list(CAMS_ADS_VARIABLES.values()),
             "model_level": ["137"],
             "date": [cycle.strftime("%Y-%m-%d")],
             "time": [cycle.strftime("%H:00")],

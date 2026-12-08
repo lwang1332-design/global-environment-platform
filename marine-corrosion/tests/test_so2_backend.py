@@ -36,7 +36,6 @@ class TestCamsSo2Requests(unittest.TestCase):
         r=x['request']
         self.assertEqual(r['variable'],list(so2.CAMS_ADS_VARIABLES.values()))
         self.assertEqual(r['model_level'],['137'])
-        self.assertEqual(r['variable'],list(so2.CAMS_ADS_VARIABLES.values()))
         self.assertEqual(r['date'],['2026-09-13'])
         self.assertEqual(r['time'],['00:00'])
         self.assertEqual(r['type'],['forecast'])
