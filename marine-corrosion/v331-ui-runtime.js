@@ -23,10 +23,9 @@ function seedInputs(){
 
 function patchVersion(){
   const displayVersion='V1.0.0';
-  document.title=document.title.replace(/V3\\.\\d+\\.\\d+/g,displayVersion);
-  $$('.brand-title').forEach(el=>{el.textContent=el.textContent.replace(/V3\\.\\d+\\.\\d+/g,displayVersion)});
+  document.title=document.title.replace(/V3\.\d+\.\d+/g,displayVersion);
+  $$('.brand-title').forEach(el=>{el.textContent=el.textContent.replace(/V3\.\d+\.\d+/g,displayVersion)});
   try{const u=new URL(location.href);if(u.searchParams.get('v')!==APP_VERSION){u.searchParams.set('v',APP_VERSION);history.replaceState({},'',u.pathname+'?'+u.searchParams.toString()+u.hash)}}catch{}
-}
 }
 
 function ensureStyle(){
@@ -119,7 +118,6 @@ function updateLevelDisplay(){
     setStatus(`L2工程腐蚀Screening可用：Pd=${pd.toFixed(2)}，工程Cl⁻=${cl.toFixed(3)}。当前结果仅为相对筛查；L3尚未开放：${missing.join('、')}。`);return
   }
   $('#v331ScreenResult')?.remove();setText($('#isoClass'),'L1');setText($('#isoLabel'),'ENVIRONMENT SCREENING');setStatus('L1环境Screening可用。可补充SO₂ Pc/Pd进行L2工程腐蚀筛查；正式L3需SO₂直接Pd和Cl⁻湿烛Sd的ISO 9225实测证据。')
-}
 }
 
 function refresh(){patchVersion();injectCard();bindCard();updateLevelDisplay()}

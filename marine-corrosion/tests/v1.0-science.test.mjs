@@ -96,3 +96,51 @@ test('missing pressure cannot be silently replaced by sea-level pressure for SO2
   assert.equal(result.hourly[0].so2Conc,null);
   assert.equal(result.hourly[0].isoSo2Dep,null);
 });
+
+import {iso9225EvidenceStatus} from '../model-v330.js';
+import {inputReadiness,validateV331Inputs} from '../input-policy-v331.js';
+
+const fullEvidenceInputs={
+  so2Mode:'pd',so2Pd:2.5,isoSd:45,
+  so2EvidenceMethod:'ISO9225_PD',so2PeriodStart:'2024-01-01',so2PeriodEnd:'2024-12-31',so2EvidenceRef:'SO2-REPORT-001',so2EvidenceVerified:true,
+  sdEvidenceMethod:'ISO9225_WET_CANDLE',sdPeriodStart:'2024-01-01',sdPeriodEnd:'2024-12-31',sdEvidenceRef:'CL-REPORT-001',sdEvidenceVerified:true
+};
+
+test('formal ISO 9223 requires traceable direct SO2 Pd and wet-candle chloride Sd evidence',()=>{
+  const readiness=inputReadiness(fullEvidenceInputs);
+  assert.equal(validateV331Inputs(fullEvidenceInputs).valid,true);
+  assert.equal(readiness.formalIsoManualReady,true);
+  const status=iso9225EvidenceStatus({
+    so2DepEvidence:{method:'ISO9225_PD',periodStart:'2024-01-01',periodEnd:'2024-12-31',recordId:'SO2-REPORT-001',verified:true},
+    isoChlorideEvidence:{method:'ISO9225_WET_CANDLE',periodStart:'2024-01-01',periodEnd:'2024-12-31',recordId:'CL-REPORT-001',verified:true}
+  });
+  assert.equal(status.ready,true);
+  assert.equal(status.so2PdReady,true);
+  assert.equal(status.chlorideSdReady,true);
+});
+
+test('Pc-to-Pd estimate and CAMS SO2 cannot qualify as formal ISO evidence',()=>{
+  const pcInputs={...fullEvidenceInputs,so2Mode:'pc',so2Pc:12,so2Pd:null,so2EvidenceMethod:'ISO9225_PC'};
+  assert.equal(validateV331Inputs(pcInputs).valid,true);
+  assert.equal(inputReadiness(pcInputs).formalIsoManualReady,false);
+  const status=iso9225EvidenceStatus({
+    so2DepEvidence:{method:'ISO9225_PC',periodStart:'2024-01-01',periodEnd:'2024-12-31',recordId:'SO2-PC-001',verified:true},
+    isoChlorideEvidence:{method:'ISO9225_WET_CANDLE',periodStart:'2024-01-01',periodEnd:'2024-12-31',recordId:'CL-REPORT-001',verified:true}
+  });
+  assert.equal(status.ready,false);
+  assert.equal(status.so2PdReady,false);
+});
+
+test('formal ISO evidence fails when period, record ID or verification is incomplete',()=>{
+  const status=iso9225EvidenceStatus({
+    so2DepEvidence:{method:'ISO9225_PD',periodStart:'2024-01-01',periodEnd:'2024-06-01',recordId:'SO2-001',verified:true},
+    isoChlorideEvidence:{method:'ISO9225_WET_CANDLE',periodStart:'2024-01-01',periodEnd:'2024-12-31',recordId:'',verified:true}
+  });
+  assert.equal(status.ready,false);
+  assert.equal(status.so2PdReady,false);
+  assert.equal(status.chlorideSdReady,false);
+});
+
+test('V1.0 browser input runtime parses and imports without a browser global',async()=>{
+  await import('../v331-ui-runtime.js');
+});
