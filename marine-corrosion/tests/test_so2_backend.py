@@ -51,6 +51,21 @@ class TestCamsSo2Requests(unittest.TestCase):
         self.assertEqual(so2._canonical_mixing_ratio_unit('kg/kg'),'kg/kg')
         with self.assertRaises(RuntimeError): so2._canonical_mixing_ratio_unit('g/kg')
 
+    def test_netcdf_variable_mapping_rejects_missing_or_ambiguous_fields(self):
+        class Var:
+            def __init__(self,attrs): self.attrs=attrs
+        class Dataset:
+            def __init__(self,items): self.data_vars=items
+            def __getitem__(self,key): return self.data_vars[key]
+        ds=Dataset({
+            'sulphur_dioxide':Var({'units':'kg kg**-1'}),
+            'aermr01':Var({'units':'kg kg**-1'}),
+            'aermr02':Var({'units':'kg kg**-1'}),
+            'aermr03':Var({'units':'kg kg**-1'}),
+        })
+        self.assertEqual(so2._find_cams_vars(ds),{'so2':'sulphur_dioxide','ss1':'aermr01','ss2':'aermr02','ss3':'aermr03'})
+        with self.assertRaises(RuntimeError): so2._find_cams_vars(Dataset({'sulphur_dioxide':Var({})}))
+
     def test_latest_cycle_has_eight_hour_safety_lag(self):
         now=datetime(2026,9,13,13,30,tzinfo=timezone.utc)
         self.assertEqual(so2._latest_cycle(now),datetime(2026,9,13,0,tzinfo=timezone.utc))

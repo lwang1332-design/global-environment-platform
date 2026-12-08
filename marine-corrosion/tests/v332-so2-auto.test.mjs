@@ -49,11 +49,10 @@ test('current CAMS forecast 3-hour SO2 is boundedly aligned to hourly platform a
   assert.equal(out.fieldMeta.ss3.sourceTemporalResolution,'3-hour');
 });
 
-test('SO2 Auto merge replaces only SO2 and preserves CAMS sea-salt bins',()=>{
+test('CAMS Auto merges SO2 and sea-salt bins with provenance',()=>{
   const cams={time:['2025-01-01T00:00:00Z'],ss1:[1],ss2:[2],ss3:[3],so2:[9],flags:{ss1:['DATA'],ss2:['DATA'],ss3:['DATA'],so2:['DATA']},fieldMeta:{},provenance:{type:'DIRECT',source:'CAMS Direct'}};
   const so2={time:[...cams.time],so2:[5e-9],ss1:[6e-9],ss2:[7e-9],ss3:[8e-9],flags:{so2:['DATA'],ss1:['DATA'],ss2:['DATA'],ss3:['DATA']},fieldMeta:{so2:{unit:'kg/kg'},ss1:{unit:'kg/kg',referenceRhPercent:80},ss2:{unit:'kg/kg',referenceRhPercent:80},ss3:{unit:'kg/kg',referenceRhPercent:80}},provenance:{type:'DATA/REANALYSIS',source:'CAMS EAC4 monthly reanalysis',dataset:'eac4',modelLevel:'60'}};
   const out=mergeAutoSo2(cams,so2);
-  assert.deepEqual(out.ss1,[1]);assert.deepEqual(out.ss2,[2]);assert.deepEqual(out.ss3,[3]);
   assert.deepEqual(out.so2,[5e-9]);
   assert.deepEqual(out.ss1,[6e-9]);assert.deepEqual(out.ss2,[7e-9]);assert.deepEqual(out.ss3,[8e-9]);
   assert.equal(out.fieldMeta.ss1.referenceRhPercent,80);
@@ -67,6 +66,13 @@ test('SO2 remains usable when a sea-salt bin is missing; missing bin stays expli
   assert.deepEqual(out.so2,[1e-9]);assert.deepEqual(out.ss1,[2e-9]);
   assert.deepEqual(out.ss2,[null]);assert.deepEqual(out.ss3,[null]);
   assert.equal(out.flags.ss2[0],'MISSING');
+});
+
+test('CAMS Auto preserves existing Direct sea-salt bins when Auto has no values',()=>{
+  const cams={time:['2025-01-01T00:00:00Z'],ss1:[1],ss2:[2],ss3:[3],so2:[9],flags:{ss1:['DATA'],ss2:['DATA'],ss3:['DATA'],so2:['DATA']},fieldMeta:{},provenance:{source:'CAMS Direct'}};
+  const auto={time:[...cams.time],so2:[5e-9],ss1:[null],ss2:[null],ss3:[null],flags:{so2:['DATA'],ss1:['MISSING'],ss2:['MISSING'],ss3:['MISSING']},fieldMeta:{so2:{unit:'kg/kg'},ss1:{sourceCoveragePercent:0},ss2:{sourceCoveragePercent:0},ss3:{sourceCoveragePercent:0}},provenance:{source:'CAMS EAC4'}};
+  const out=mergeAutoSo2(cams,auto);
+  assert.deepEqual(out.so2,[5e-9]);assert.deepEqual(out.ss1,[1]);assert.deepEqual(out.ss2,[2]);assert.deepEqual(out.ss3,[3]);
 });
 
 test('SO2 Auto rejects an unconfigured backend instead of inventing Pd',async()=>{

@@ -29,8 +29,12 @@ jobs:
           node-version: '20'
       - name: Parse V1.0 browser and model modules
         run: |
-          for file in marine-corrosion/model-v330.js marine-corrosion/model-worker-v330.js marine-corrosion/run-controller-v330.js marine-corrosion/run-controller-v332.js marine-corrosion/sources-v330.js marine-corrosion/sources-v332.js marine-corrosion/gis-browser-v330.js marine-corrosion/review-ui-v330.js marine-corrosion/v330-ui-patch.js marine-corrosion/input-policy-v331.js marine-corrosion/v331-ui-runtime.js marine-corrosion/app-browser.js; do
+          for file in marine-corrosion/model-v330.js marine-corrosion/model-worker-v330.js marine-corrosion/run-controller-v330.js marine-corrosion/run-controller-v332.js marine-corrosion/sources-v328.js marine-corrosion/sources-v330.js marine-corrosion/sources-v332.js marine-corrosion/validation-v1.js marine-corrosion/gis-browser-v330.js marine-corrosion/review-ui-v330.js marine-corrosion/v330-ui-patch.js marine-corrosion/input-policy-v331.js marine-corrosion/v331-ui-runtime.js marine-corrosion/app-browser.js; do
             node --input-type=module --check < "$file"
           done
-      - name: Run V1.0 scientific regression tests
-        run: node --test marine-corrosion/tests/v1.0-science.test.mjs
+      - name: Check CAMS backend Python syntax
+        run: python3 -m py_compile marine-corrosion/direct-backend/api/so2.py
+      - name: Run V1.0 and integration regression tests
+        run: node --test marine-corrosion/tests/*.test.mjs
+      - name: Run CAMS backend request and field-contract tests
+        run: python3 -m unittest marine-corrosion/tests/test_so2_backend.py
