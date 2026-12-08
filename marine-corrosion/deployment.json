@@ -81,5 +81,13 @@
   "v1ReleaseStatus": "development branch only; not released to GitHub Pages or production",
   "frontendReleaseStatus": "V1.0.0 branch build; current production URL still serves main branch until explicit release",
   "branch": "work/marine-corrosion-v1.0",
-  "engineeringModelRegister": "14 items; formulas, parameter values, source basis, applicability, calibration status and uncertainty are returned with every model result"
+  "engineeringModelRegister": "16 items; formulas, parameter values, source basis, applicability, calibration status and uncertainty are returned with every model result",
+  "backendVerification": {
+    "date": "2026-12-08",
+    "publicGetStatus": 400,
+    "interpretation": "GET without required parameters; not a health check; no ADS job was submitted",
+    "vercelProjectLinkedToGithubRepo": false,
+    "previewDeploymentAvailable": false,
+    "productionDeploymentVerified": false
+  }
 }

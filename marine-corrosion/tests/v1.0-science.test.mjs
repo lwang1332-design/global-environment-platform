@@ -173,7 +173,7 @@ test('full-year model keeps formal ISO result blocked until both measured eviden
   assert.ok(Number.isFinite(measured.summary.isoFirstYearCorrosion));
   assert.ok(Number.isFinite(measured.summary.iso9224Forecast?.years.find(x=>x.year===25)?.B1));
   assert.equal(measured.summary.iso9224Forecast.unit,'μm');
-  assert.ok(measured.engineeringModelRegister.length>=14);
+  assert.ok(measured.engineeringModelRegister.length>=16);
   assert.ok(measured.engineeringModelRegister.every(x=>x.id&&x.equation&&x.sourceBasis&&x.applicability&&x.calibrationStatus));
 });
 
@@ -191,4 +191,17 @@ test('surface chloride inventory uses explicit initial state or labels the zero 
   assert.equal(manual.summary.stateContinuity.initializationBasis,'USER_OVERRIDE');
   assert.equal(manual.summary.stateContinuity.initialSurfaceCl,125);
   assert.equal(manual.hourly[0].previousSurfaceCl,125);
+});
+
+test('ISO 9223 Annex A estimation uncertainty is reported as asymmetric model uncertainty',()=>{
+  const steel=iso9223Uncertainty('carbon_steel',100);
+  assert.equal(steel.lowerPercent,-33);
+  assert.equal(steel.upperPercent,50);
+  assert.equal(steel.lower,67);
+  assert.equal(steel.upper,150);
+  const aluminium=iso9223Uncertainty('aluminium',100);
+  assert.equal(aluminium.lowerPercent,-50);
+  assert.equal(aluminium.upperPercent,100);
+  assert.equal(aluminium.lower,50);
+  assert.equal(aluminium.upper,200);
 });
