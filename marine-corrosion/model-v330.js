@@ -30,6 +30,7 @@ export const DEFAULTS={
   wetScavengingRatePerMm:null,
   wetScavengingHeightM:null,
   aluminiumDensityGcm3:2.70,
+  initialSurfaceClMgM2:null,
   experienceHeightCalibration:false
 };
 
@@ -149,6 +150,7 @@ export function validateParameters(cfg={},overrides={}){
   if(P.longitude!==undefined&&(!Number.isFinite(Number(P.longitude))||Math.abs(Number(P.longitude))>180))errors.push('经度超出-180～180');
   if(P.requestedYears!==undefined&&(!Array.isArray(P.requestedYears)||P.requestedYears.length<1||P.requestedYears.length>5||P.requestedYears.some(y=>!Number.isInteger(Number(y))||Number(y)<1900||Number(y)>2100)||new Set(P.requestedYears.map(Number)).size!==P.requestedYears.length))errors.push('requestedYears必须为1～5个不重复的1900～2100整数年份');
   if(P.isoChlorideEquivalentFactor!==null&&P.isoChlorideEquivalentFactor!==undefined&&(!Number.isFinite(Number(P.isoChlorideEquivalentFactor))||Number(P.isoChlorideEquivalentFactor)<0||Number(P.isoChlorideEquivalentFactor)>10000))errors.push('isoChlorideEquivalentFactor需为0～10000');
+  if(P.initialSurfaceClMgM2!==null&&P.initialSurfaceClMgM2!==undefined&&(!Number.isFinite(Number(P.initialSurfaceClMgM2))||Number(P.initialSurfaceClMgM2)<0||Number(P.initialSurfaceClMgM2)>100000))errors.push('initialSurfaceClMgM2需为0～100000 mg/m²');
   const overrideRanges={so2Dep:[0,2000],isoChlorideDep:[0,5000],waveHeight:[0,30],salinity:[0,50]};
   for(const [key,[lo,hi]] of Object.entries(overrideRanges)){const v=overrides?.[key];if(v!==undefined&&v!==null&&(!Number.isFinite(Number(v))||Number(v)<lo||Number(v)>hi))errors.push(`${key}覆盖值需为${lo}～${hi}`);}
   if(errors.length)throw new Error('参数校验失败：'+errors.join('；'));
@@ -195,7 +197,7 @@ export function computeModel({weather,cams,ocean,gis,cfg={},overrides={},calibra
   const times=time.map(utcMs);if(times.some((t,i)=>!Number.isFinite(t)||(i>0&&t<=times[i-1])))throw new Error('计算时间轴必须按UTC递增且没有重复时间');
   const steps=times.slice(1).map((t,i)=>(t-times[i])/HOUR).filter(d=>d>0&&d<=1),nominalStep=steps.length?pct(steps,.5):1;
   const qualityValues={},qualityFlags={};for(const k of Object.keys(FIELD_LABELS)){qualityValues[k]=[];qualityFlags[k]=[]}
-  let surfaceCl=0,previousWet=false,previousTime=null,stateContinuity=true,segments=1,sampleRecorded=false;const out=[];
+  const initialSurfaceCl=number(P.initialSurfaceClMgM2)??0;let surfaceCl=initialSurfaceCl,previousWet=false,previousTime=null,stateContinuity=true,segments=1,sampleRecorded=false;const out=[];
   const choose=(obj,key,i,fallback=null,overrideKey=null,overrideValue=null)=>{
     const raw=readValue(obj,key,i);let value=raw,flag=raw===null?'MISSING':(obj?.flags?.[key]?.[i]||'RAW');
     if(overrideKey&&number(overrides[overrideKey])!==null){value=number(overrides[overrideKey]);flag='OVERRIDE'}
@@ -271,7 +273,7 @@ export function computeModel({weather,cams,ocean,gis,cfg={},overrides={},calibra
   if(!allYears){s.climateMeanCorrosion=null;s.isoTowClass='—'}else s.isoTowClass=isoTowClass(s.annualTowHours);
   s.periodLabel=historical?requestedYears.join(' / ')+' 年（UTC）':out[0].time+' 至 '+out.at(-1).time+'（UTC窗口）';
   s.isoEvidenceStatus=isoEvidence;s.corrosionBasis=historical?'正式ISO 9223结果要求SO₂直接Pd与Cl⁻湿烛Sd均具备ISO 9225实测证据（各不少于360天）、记录编号及核验声明，并且输入位于Table 3剂量—响应区间；其他输入仅作Screening':'Current窗口不输出年度ISO腐蚀率';
-  s.stateContinuity={continuous:stateContinuity,segments,initialSurfaceCl:0,rule:'仅统计周期起点盐库存设为0；连续年份不重置。缺测或时间断档后库存未知。'};
+  s.initialSurfaceClMgM2=initialSurfaceCl;s.stateContinuity={continuous:stateContinuity,segments,initialSurfaceCl,initializationBasis:number(P.initialSurfaceClMgM2)!==null?'USER_OVERRIDE':'ZERO_ASSUMPTION',rule:'周期起点采用人工输入初始库存；未输入时按0进行工程假设（非现场实测）。连续时间轴不重置；缺测或时间断档后库存未知。'};
   const camsHours=out.filter(x=>x.valid&&x.camsBinCount===3).reduce((a,x)=>a+x.dt,0),partialHours=out.filter(x=>x.valid&&x.camsBinCount>0&&x.camsBinCount<3).reduce((a,x)=>a+x.dt,0);
   s.seaSaltSource=camsHours===s.hours?'CAMS_RH80_TO_DRY+EST_SPRAY':camsHours+partialHours>0?'CAMS_PARTIAL+PROXY_FILL+EST_SPRAY':'EST_PROXY+EST_SPRAY';s.camsHours=camsHours;s.partialCamsHours=partialHours;s.proxySaltHours=s.hours-camsHours;
   s.zoneModelStatus=s.exposureZone==='atmospheric'?(s.isoFirstYearCorrosion===null?'SCREENING_ONLY':'ISO_READY'):'SCREENING';s.distanceToCoastKm=number(gis?.distanceToCoastKm);s.coastBearing=number(gis?.coastBearing);s.elevation=number(gis?.elevation);s.gisConfidence=gis?.provenance?.confidence||null;

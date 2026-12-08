@@ -17,7 +17,7 @@ function modelParamRows(){
     ['海盐κ','kappa','—'],['Cl质量占比','chlorideFraction','—'],['雨洗效率','washEfficiency','—'],['通用捕盐系数','captureFactor','—'],['撞击特征长度','characteristicLength','m'],
     ['ISO SO₂浓度→Pd系数','isoSo2ConcentrationFactor','—'],['Proxy距海尺度','proxyDistanceScaleKm','km'],['Proxy距海下限','proxyDistanceFloor','—'],['Proxy盐雾系数','proxySaltCoeff','—'],['Proxy风速指数','proxyWindExp','—'],
     ['35μm Spray衰减长度','localSprayScale35Km','km'],['75μm Spray衰减长度','localSprayScale75Km','km'],['Spray源强系数','localSprayCoeff','—'],['Spray风速指数','localSprayWindExp','—'],['Spray波浪指数','localSprayWaveExp','—'],
-    ['撞击方向因子','genericImpactionOrientation','—'],['CAMS RH80干盐质量因子','camsDryMassFactor','—'],['CAMS RH80/干半径比','camsRadiusRatio80ToDry','—']
+    ['撞击方向因子','genericImpactionOrientation','—'],['CAMS RH80干盐质量因子','camsDryMassFactor','—'],['CAMS RH80/干半径比','camsRadiusRatio80ToDry','—'],['初始表面Cl库存','initialSurfaceClMgM2','mg/m²']
   ];
   return `<table class="table"><thead><tr><th>参数</th><th>代码</th><th>当前值</th><th>单位</th></tr></thead><tbody>${rows.map(([label,key,unit])=>`<tr><td>${esc(label)}</td><td>${esc(key)}</td><td><input data-model-param="${esc(key)}" value="${esc(saved[key])}" type="number" step="any"></td><td>${esc(unit)}</td></tr>`).join('')}</tbody></table><p class="muted">V1.0.0：Wet scavenging参数与ISO Cl等效系数在完成标定前不开放为普通默认参数；ISO Sd建议优先使用下方实测Override。</p>`;
 }
@@ -32,7 +32,7 @@ function overrideRows(){
 
 function patchAdmin(){
   const p=document.querySelector('#parameterTable'),o=document.querySelector('#overrideTable');
-  if(p&&p.querySelector('[data-model-param]')&&!p.querySelector('[data-model-param="localSprayScale35Km"]'))p.innerHTML=modelParamRows();
+  if(p&&p.querySelector('[data-model-param]')&&(!p.querySelector('[data-model-param="localSprayScale35Km"]')||!p.querySelector('[data-model-param="initialSurfaceClMgM2"]')))p.innerHTML=modelParamRows();
   if(o&&o.querySelector('[data-override]')&&!o.querySelector('[data-override="isoChlorideDep"]'))o.innerHTML=overrideRows();
 }
 

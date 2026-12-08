@@ -14,6 +14,7 @@ test('V1.0 scientific kernel and guarded defaults',()=>{
   assert.equal(DEFAULTS.camsRadiusRatio80ToDry,1.99);
   assert.equal(validateParameters({...DEFAULTS,height:10,designLife:25,minCoverage:.95,mode:'historical',exposureZone:'atmospheric',material:'carbon_steel'}),true);
   assert.throws(()=>validateParameters({...DEFAULTS,height:151,designLife:25,minCoverage:.95,mode:'historical',exposureZone:'atmospheric',material:'carbon_steel'}),/参数校验失败/);
+  assert.throws(()=>validateParameters({...DEFAULTS,height:10,designLife:25,minCoverage:.95,mode:'historical',exposureZone:'atmospheric',material:'carbon_steel',initialSurfaceClMgM2:100001}),/参数校验失败/);
 });
 
 test('aluminium penetration rate converts to Table 2 mass loss unit before classification',()=>{
@@ -172,4 +173,20 @@ test('full-year model keeps formal ISO result blocked until both measured eviden
   assert.ok(Number.isFinite(measured.summary.isoFirstYearCorrosion));
   assert.ok(Number.isFinite(measured.summary.iso9224Forecast?.years.find(x=>x.year===25)?.B1));
   assert.equal(measured.summary.iso9224Forecast.unit,'μm');
+});
+
+test('surface chloride inventory uses explicit initial state or labels the zero assumption',()=>{
+  const time=['2024-01-01T00:00:00Z','2024-01-01T01:00:00Z'];
+  const repeated=v=>[v,v];
+  const weather={time,t:repeated(20),td:repeated(15),rh:repeated(75),rain:repeated(0),u10:repeated(5),u100:repeated(8),wd:repeated(90),pressure:repeated(1013.25),cloud:repeated(50),sw:repeated(100),blh:repeated(800),provenance:{source:'test-weather',type:'TEST'}};
+  const cams={time,ss1:repeated(1e-9),ss2:repeated(1e-9),ss3:repeated(1e-9),so2:repeated(1e-9),provenance:{source:'test-cams',type:'TEST'}};
+  const ocean={time,hs:repeated(1.5),tp:repeated(7),salinity:repeated(35),provenance:{source:'test-ocean',type:'TEST'}};
+  const base={weather,cams,ocean,gis:{distanceToCoastKm:10,provenance:{source:'test-gis'}},cfg:{mode:'current',height:10,designLife:25,minCoverage:.95,material:'carbon_steel',exposureZone:'atmospheric',latitude:0,longitude:0},overrides:{}};
+  const zero=computeModel(base);
+  assert.equal(zero.summary.stateContinuity.initializationBasis,'ZERO_ASSUMPTION');
+  assert.equal(zero.summary.stateContinuity.initialSurfaceCl,0);
+  const manual=computeModel({...base,cfg:{...base.cfg,initialSurfaceClMgM2:125}});
+  assert.equal(manual.summary.stateContinuity.initializationBasis,'USER_OVERRIDE');
+  assert.equal(manual.summary.stateContinuity.initialSurfaceCl,125);
+  assert.equal(manual.hourly[0].previousSurfaceCl,125);
 });

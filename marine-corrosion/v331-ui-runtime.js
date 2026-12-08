@@ -17,7 +17,8 @@ function seedInputs(){
     isoSd:o.isoChlorideDep??null,
     wetEnabled:Number.isFinite(Number(p.wetScavengingRatePerMm))&&Number.isFinite(Number(p.wetScavengingHeightM)),
     wetRatePerMm:p.wetScavengingRatePerMm??null,
-    wetHeightM:p.wetScavengingHeightM??null
+    wetHeightM:p.wetScavengingHeightM??null,
+    initialSurfaceClMgM2:p.initialSurfaceClMgM2??null
   });
 }
 
@@ -65,6 +66,7 @@ function cardHtml(x){return `<section id="v331InputPanel" class="panel v331-inpu
 <label class="v331-check"><input id="v331WetEnabled" type="checkbox" ${x.wetEnabled?'checked':''}>启用Wet deposition高级模型</label>
 <div class="v331-field"><label>清除系数 λr</label><input id="v331WetRate" type="number" min="0.00000001" max="100" step="any" value="${x.wetRatePerMm??''}"><em>mm⁻¹</em></div>
 <div class="v331-field"><label>有效气柱 Heff</label><input id="v331WetHeight" type="number" min="0.1" max="10000" step="0.1" value="${x.wetHeightM??''}"><em>m</em></div>
+<div class="v331-field"><label>初始表面Cl⁻库存</label><input id="v331InitialSurfaceCl" type="number" min="0" max="100000" step="0.1" value="${x.initialSurfaceClMgM2??''}"><em>mg/m²；留空按0假设，非现场实测</em></div>
 <div class="v331-field"><span>边界</span><em>GIS固定覆盖不能替代GSHHG Direct；Wet参数未经标定时保持关闭。</em></div>
 </div></details></div><div id="v331AutoSo2Note" class="v331-status">SO₂自动数据：Historical使用CAMS EAC4月平均，Current使用CAMS Forecast。月平均扩展到小时仅为时间轴对齐，不代表逐小时实测。</div><div id="v331Status" class="v331-status">当前：L1环境Screening始终可用。</div></section>`}
 
@@ -73,7 +75,7 @@ function readForm(){return normalizeV331Inputs({
   so2EvidenceMethod:$('#v331So2EvidenceMethod')?.value,so2PeriodStart:$('#v331So2PeriodStart')?.value,so2PeriodEnd:$('#v331So2PeriodEnd')?.value,so2EvidenceRef:$('#v331So2EvidenceRef')?.value,so2EvidenceVerified:$('#v331So2EvidenceVerified')?.checked,
   sdEvidenceMethod:$('#v331SdEvidenceMethod')?.value,sdPeriodStart:$('#v331SdPeriodStart')?.value,sdPeriodEnd:$('#v331SdPeriodEnd')?.value,sdEvidenceRef:$('#v331SdEvidenceRef')?.value,sdEvidenceVerified:$('#v331SdEvidenceVerified')?.checked,
   gisEnabled:$('#v331GisEnabled')?.checked,gisDistanceToCoastKm:$('#v331GisCoast')?.value,gisUpwindSeaDistanceKm:$('#v331GisSea')?.value,gisFetchKm:$('#v331GisFetch')?.value,
-  wetEnabled:$('#v331WetEnabled')?.checked,wetRatePerMm:$('#v331WetRate')?.value,wetHeightM:$('#v331WetHeight')?.value
+  wetEnabled:$('#v331WetEnabled')?.checked,wetRatePerMm:$('#v331WetRate')?.value,wetHeightM:$('#v331WetHeight')?.value,initialSurfaceClMgM2:$('#v331InitialSurfaceCl')?.value
 })}
 function toggleFields(){const m=$('#v331So2Mode')?.value;$('#v331PcField')?.classList.toggle('v331-hidden',m!=='pc');$('#v331PdField')?.classList.toggle('v331-hidden',m!=='pd')}
 function setText(el,text){if(el&&el.textContent!==text)el.textContent=text}
@@ -84,7 +86,7 @@ function persistRuntime(x){
   localStorage.setItem(INPUT_STORAGE_KEY,JSON.stringify(x));localStorage.setItem('marineOverrides',JSON.stringify(nextO));localStorage.setItem('marineModelParams',JSON.stringify(nextP));localStorage.setItem(APPLIED_HASH_KEY,stableInputHash(x));
   const audit=readJson('marineAudit',[]);audit.unshift({time:new Date().toISOString(),type:'V1_INPUT_APPLY',before:{overrides:oldO,model:oldP},after:{overrides:nextO,model:nextP,v331Inputs:x},reason:'V1.0数据补齐与ISO 9225证据核验'});localStorage.setItem('marineAudit',JSON.stringify(audit.slice(0,100)));
 }
-function clearManaged(){const o=readJson('marineOverrides',{}),p=readJson('marineModelParams',{});delete o.so2Dep;delete o.isoChlorideDep;delete o.so2DepEvidence;delete o.isoChlorideEvidence;delete p.wetScavengingRatePerMm;delete p.wetScavengingHeightM;localStorage.setItem('marineOverrides',JSON.stringify(o));localStorage.setItem('marineModelParams',JSON.stringify(p));localStorage.removeItem(INPUT_STORAGE_KEY);localStorage.removeItem(APPLIED_HASH_KEY);localStorage.removeItem('marineV331Inputs');localStorage.removeItem('marineV331AppliedHash');location.reload()}
+function clearManaged(){const o=readJson('marineOverrides',{}),p=readJson('marineModelParams',{});delete o.so2Dep;delete o.isoChlorideDep;delete o.so2DepEvidence;delete o.isoChlorideEvidence;delete p.wetScavengingRatePerMm;delete p.wetScavengingHeightM;delete p.initialSurfaceClMgM2;localStorage.setItem('marineOverrides',JSON.stringify(o));localStorage.setItem('marineModelParams',JSON.stringify(p));localStorage.removeItem(INPUT_STORAGE_KEY);localStorage.removeItem(APPLIED_HASH_KEY);localStorage.removeItem('marineV331Inputs');localStorage.removeItem('marineV331AppliedHash');location.reload()}
 
 function bindCard(){
   if($('#v331InputPanel')?.dataset.bound==='1')return;$('#v331InputPanel').dataset.bound='1';

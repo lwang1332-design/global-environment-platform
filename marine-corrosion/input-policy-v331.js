@@ -22,7 +22,7 @@ export function normalizeV331Inputs(raw={}){
     sdEvidenceRef:String(raw.sdEvidenceRef||''),sdEvidenceVerified:bool(raw.sdEvidenceVerified),
     gisEnabled:bool(raw.gisEnabled),gisDistanceToCoastKm:num(raw.gisDistanceToCoastKm),
     gisUpwindSeaDistanceKm:num(raw.gisUpwindSeaDistanceKm),gisFetchKm:num(raw.gisFetchKm),
-    wetEnabled:bool(raw.wetEnabled),wetRatePerMm:num(raw.wetRatePerMm),wetHeightM:num(raw.wetHeightM)
+    wetEnabled:bool(raw.wetEnabled),wetRatePerMm:num(raw.wetRatePerMm),wetHeightM:num(raw.wetHeightM),initialSurfaceClMgM2:num(raw.initialSurfaceClMgM2)
   };
 }
 
@@ -70,6 +70,7 @@ export function validateV331Inputs(raw={}){
     if(!inRange(x.wetRatePerMm,1e-8,100)||x.wetRatePerMm===null)errors.push('Wet清除系数需为1e-8～100 mm⁻¹');
     if(!inRange(x.wetHeightM,.1,10000)||x.wetHeightM===null)errors.push('Wet有效气柱高度需为0.1～10000 m');
   }
+  if(!inRange(x.initialSurfaceClMgM2,0,100000))errors.push('初始表面Cl⁻库存需为0～100000 mg/m²');
   return {inputs:x,errors,valid:errors.length===0};
 }
 
@@ -90,8 +91,9 @@ export function deriveManagedOverrides(raw,current={}){
 
 export function deriveManagedModelParams(raw,current={}){
   const x=normalizeV331Inputs(raw),next={...current};
-  delete next.wetScavengingRatePerMm;delete next.wetScavengingHeightM;
+  delete next.wetScavengingRatePerMm;delete next.wetScavengingHeightM;delete next.initialSurfaceClMgM2;
   if(x.wetEnabled){next.wetScavengingRatePerMm=x.wetRatePerMm;next.wetScavengingHeightM=x.wetHeightM;}
+  if(x.initialSurfaceClMgM2!==null)next.initialSurfaceClMgM2=x.initialSurfaceClMgM2;
   return next;
 }
 
