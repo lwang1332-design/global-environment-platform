@@ -2,6 +2,7 @@ import base64
 import json
 import os
 import re
+import shutil
 import tempfile
 import zipfile
 from datetime import datetime, timezone, timedelta
@@ -138,8 +139,11 @@ def _submit(lat, lon, mode, year=None, cycle=None, back=0):
 
 def _open_dataset(path):
     import xarray as xr
-    if zipfile.is_zipfile(path):
-        tmpdir = tempfile.mkdtemp(prefix="cams-so2-")
+    if not zipfile.is_zipfile(path):
+        return xr.open_dataset(path)
+    tmpdir = tempfile.mkdtemp(prefix="cams-multifield-")
+    opened = []
+    try:
         with zipfile.ZipFile(path) as zf:
             zf.extractall(tmpdir)
         candidates = []
@@ -147,10 +151,22 @@ def _open_dataset(path):
             for name in files:
                 if name.lower().endswith((".nc", ".netcdf")):
                     candidates.append(os.path.join(root, name))
+        candidates.sort()
         if not candidates:
             raise RuntimeError("CAMS zip does not contain NetCDF")
-        return xr.open_dataset(candidates[0])
-    return xr.open_dataset(path)
+        for candidate in candidates:
+            opened.append(xr.open_dataset(candidate).load())
+        if len(opened) == 1:
+            return opened[0]
+        merged = xr.merge(opened, compat="no_conflicts", join="outer")
+        return merged.load()
+    finally:
+        for dataset in opened:
+            try:
+                dataset.close()
+            except Exception:
+                pass
+        shutil.rmtree(tmpdir, ignore_errors=True)
 
 
 def _normalise_name(value):

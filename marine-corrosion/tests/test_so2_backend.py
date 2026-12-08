@@ -32,7 +32,7 @@ class TestCamsSo2Requests(unittest.TestCase):
         x=so2.build_forecast_request(10.9,106.6,cycle)
         self.assertEqual(x['dataset'],'cams-global-atmospheric-composition-forecasts')
         r=x['request']
-        self.assertEqual(r['variable'],['sulphur_dioxide'])
+        self.assertEqual(r['variable'],list(so2.CAMS_ADS_VARIABLES.values()))
         self.assertEqual(r['model_level'],['137'])
         self.assertEqual(r['variable'],list(so2.CAMS_ADS_VARIABLES.values()))
         self.assertEqual(r['date'],['2026-09-13'])
