@@ -56,7 +56,7 @@ function cardHtml(x){return `<section id="v331InputPanel" class="panel v331-inpu
 <div class="v331-field"><label>Cl⁻统计结束日期</label><input id="v331SdPeriodEnd" type="date" value="${x.sdPeriodEnd}"></div>
 <div class="v331-field"><label>Cl⁻报告编号 / 数据ID</label><input id="v331SdEvidenceRef" type="text" value="${x.sdEvidenceRef}" placeholder="检测报告编号"></div>
 <label class="v331-check"><input id="v331SdEvidenceVerified" type="checkbox" ${x.sdEvidenceVerified?'checked':''}>已核对Cl⁻原始报告、湿烛方法及单位</label>
-<div class="v331-field v331-wide"><em>SO₂直接Pd和Cl⁻湿烛Sd的统计期间均须不少于365天，并填写报告编号。勾选仅表示用户已核对原始记录，不代表平台独立鉴定报告真伪。</em></div>
+<div class="v331-field v331-wide"><em>SO₂ ISO 9225年平均Pc/Pd和Cl⁻湿烛Sd的统计期间均须不少于365天，并填写报告编号。勾选仅表示用户已核对原始记录，不代表平台独立鉴定报告真伪。</em></div>
 </div></details>
 <details class="v331-advanced"><summary>高级输入：复杂海岸GIS / Wet deposition</summary><div class="v331-advanced-grid">
 <label class="v331-check"><input id="v331GisEnabled" type="checkbox" ${x.gisEnabled?'checked':''}>启用固定GIS人工覆盖（仅Screening）</label>

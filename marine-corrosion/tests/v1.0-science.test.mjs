@@ -181,6 +181,10 @@ test('full-year model keeps formal ISO result blocked until both measured eviden
   assert.ok(Number.isFinite(measured.summary.isoFirstYearCorrosion));
   assert.ok(Number.isFinite(measured.summary.iso9224Forecast?.years.find(x=>x.year===25)?.B1));
   assert.equal(measured.summary.iso9224Forecast.unit,'μm');
+  const pcForm={...fullEvidenceInputs,so2Mode:'pc',so2Pc:3.125,so2Pd:null,so2EvidenceMethod:'ISO9225_PC'};
+  const measuredPc=computeModel({...base,overrides:deriveManagedOverrides(pcForm,{})});
+  assert.equal(measuredPc.summary.isoEvidenceStatus.ready,true);
+  assert.ok(Math.abs(measuredPc.summary.isoFirstYearCorrosion-measured.summary.isoFirstYearCorrosion)<1e-12);
   assert.ok(measured.engineeringModelRegister.length>=16);
   assert.ok(measured.engineeringModelRegister.every(x=>x.id&&x.equation&&x.sourceBasis&&x.applicability&&x.calibrationStatus));
 });
