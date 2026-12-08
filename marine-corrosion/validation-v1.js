@@ -3,7 +3,7 @@ export const VALIDATION_MODEL_VERSION='1.0.0';
 const MATERIALS=new Set(['carbon_steel','zinc','copper','aluminium']);
 const SHA256=/^[a-f0-9]{64}$/i;
 
-function finitePositive(v){const n=Number(v);return Number.isFinite(n)&&n>0?n:null}
+function finiteNonNegative(v){const n=Number(v);return Number.isFinite(n)&&n>=0?n:null}
 function validCoordinate(v,min,max){const n=Number(v);return Number.isFinite(n)&&n>=min&&n<=max}
 function dateMs(v){const n=Date.parse(String(v||''));return Number.isFinite(n)?n:null}
 function sameInstant(a,b){const x=dateMs(a),y=dateMs(b);return x!==null&&y!==null&&x===y}
@@ -25,11 +25,14 @@ export function validateValidationPair(record){
   if(p.measurementStandard!=='ISO 9226:2012')add(errors,'measurementStandard','must identify ISO 9226:2012');
   const unit=normalizeRateUnit(p.unit);
   if(!['µm/a','um/a'].includes(unit))add(errors,'unit','observed and predicted rates must use µm/a');
-  const observed=finitePositive(p.observedRate),predicted=finitePositive(p.modelPredictionRate);
-  if(observed===null)add(errors,'observedRate','must be a positive finite measured corrosion rate');
-  if(predicted===null)add(errors,'modelPredictionRate','must be a positive finite uncalibrated model prediction');
+  const observed=finiteNonNegative(p.observedRate),predicted=finiteNonNegative(p.modelPredictionRate);
+  if(observed===null)add(errors,'observedRate','must be a non-negative finite measured corrosion rate');
+  if(predicted===null)add(errors,'modelPredictionRate','must be a non-negative finite uncalibrated model prediction');
   if(p.modelVersion!==VALIDATION_MODEL_VERSION)add(errors,'modelVersion','must match the model version used to generate the prediction');
-  if(p.predictionBasis!=='ISO_9223_RAW')add(errors,'predictionBasis','only raw ISO 9223 model output can enter independent validation');
+  if(!['ISO_9223_RAW','ENGINEERING_SCREENING_RAW'].includes(p.predictionBasis))add(errors,'predictionBasis','only raw ISO 9223 or raw engineering screening output can enter independent validation');
+  const expectedOutput=p.predictionBasis==='ISO_9223_RAW'?'ISO_FIRST_YEAR_CORROSION':p.predictionBasis==='ENGINEERING_SCREENING_RAW'?'SCREENING_FIRST_YEAR_CORROSION':null;
+  if(p.modelOutputType!==expectedOutput)add(errors,'modelOutputType','must match the declared raw prediction basis');
+  if(p.calibrationApplied!==false)add(errors,'calibrationApplied','calibrated or residual-corrected predictions are not accepted in the independent holdout');
   if(!SHA256.test(String(p.rawFileSha256||'')))add(errors,'rawFileSha256','must be a SHA-256 hash of the original measurement report/data file');
   if(!SHA256.test(String(p.inputSnapshotSha256||'')))add(errors,'inputSnapshotSha256','must be a SHA-256 hash of the exact model input snapshot');
   const ms=dateMs(p.measurementStartUtc),me=dateMs(p.measurementEndUtc);
@@ -72,16 +75,18 @@ function metricsFor(records){
 }
 
 export function validationMetrics(records){
-  const pairs=Array.isArray(records)?records:[];
-  const groups={};
-  for(const p of pairs){const key=String(p.siteGroup||'UNASSIGNED');(groups[key]??=[]).push(p)}
+  const pairs=Array.isArray(records)?records:[],byBasis={};
+  for(const p of pairs){const key=String(p.predictionBasis||'UNDECLARED');(byBasis[key]??=[]).push(p)}
+  const byPredictionBasis=Object.fromEntries(Object.entries(byBasis).map(([basis,rows])=>{
+    const groups={};for(const p of rows){const key=String(p.siteGroup||'UNASSIGNED');(groups[key]??=[]).push(p)}
+    return [basis,{overall:metricsFor(rows),bySiteGroup:Object.fromEntries(Object.entries(groups).map(([key,groupRows])=>[key,metricsFor(groupRows)]))}];
+  }));
+  const basisKeys=Object.keys(byBasis);
   return {
-    unit:'µm/a',basis:'uncalibrated ISO_9223_RAW vs ISO 9226:2012 measured first-year corrosion rate',
-    overall:metricsFor(pairs),
-    bySiteGroup:Object.fromEntries(Object.entries(groups).map(([key,rows])=>[key,metricsFor(rows)])),
+    unit:'µm/a',overall:basisKeys.length===1?metricsFor(pairs):null,byPredictionBasis,
     uniqueSiteCount:new Set(pairs.map(p=>p.siteId)).size,
-    siteGroupCount:Object.keys(groups).length,
-    note:'MAPE excludes zero observations; R² is null when n<2 or observed variance is zero. Metrics do not imply acceptance until engineering thresholds are approved.'
+    siteGroupCount:new Set(pairs.map(p=>p.siteGroup)).size,
+    note:'ISO 9223 raw and engineering screening raw outputs are never pooled. MAPE excludes zero observations; R² is null when n<2 or observed variance is zero. Metrics do not imply acceptance until engineering thresholds are approved.'
   };
 }
 

@@ -35,7 +35,9 @@
     "datasetRole",
     "metadataVerified",
     "verifiedBy",
-    "verifiedAt"
+    "verifiedAt",
+    "modelOutputType",
+    "calibrationApplied"
   ],
   "properties": {
     "pairId": {
@@ -109,11 +111,11 @@
     },
     "observedRate": {
       "type": "number",
-      "exclusiveMinimum": 0
+      "minimum": 0
     },
     "modelPredictionRate": {
       "type": "number",
-      "exclusiveMinimum": 0
+      "minimum": 0
     },
     "unit": {
       "enum": [
@@ -165,7 +167,10 @@
       "const": "1.0.0"
     },
     "predictionBasis": {
-      "const": "ISO_9223_RAW"
+      "enum": [
+        "ISO_9223_RAW",
+        "ENGINEERING_SCREENING_RAW"
+      ]
     },
     "datasetRole": {
       "enum": [
@@ -183,6 +188,15 @@
     "verifiedAt": {
       "type": "string",
       "format": "date-time"
+    },
+    "modelOutputType": {
+      "enum": [
+        "ISO_FIRST_YEAR_CORROSION",
+        "SCREENING_FIRST_YEAR_CORROSION"
+      ]
+    },
+    "calibrationApplied": {
+      "const": false
     }
   },
   "additionalProperties": true

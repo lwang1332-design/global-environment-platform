@@ -14,7 +14,7 @@ const good={
   reportId:'LAB-REPORT-001',labName:'Independent Corrosion Laboratory',
   instrumentModel:'Analytical balance model X',calibrationCertificateId:'CAL-2024-001',
   rawFileSha256:'a'.repeat(64),inputSnapshotSha256:'b'.repeat(64),
-  modelVersion:'1.0.0',predictionBasis:'ISO_9223_RAW',datasetRole:'benchmark',
+  modelVersion:'1.0.0',predictionBasis:'ISO_9223_RAW',modelOutputType:'ISO_FIRST_YEAR_CORROSION',calibrationApplied:false,datasetRole:'benchmark',
   metadataVerified:true,verifiedBy:'Independent reviewer',verifiedAt:'2025-02-01T00:00:00Z'
 };
 
@@ -43,6 +43,20 @@ test('validation metrics report MAE, RMSE, bias, MAPE and R2 without fitting coe
   assert.equal(metrics.overall.bias,0);
   assert.ok(Math.abs(metrics.overall.mapePercent-13.333333333333334)<1e-10);
   assert.ok(metrics.overall.rSquared!==null);
+});
+
+test('screening and formal ISO predictions are never pooled in one accuracy metric',()=>{
+  const screening={...good,pairId:'PAIR-S',recordId:'MEAS-S',siteId:'SITE-S',siteGroup:'REGION-S',predictionBasis:'ENGINEERING_SCREENING_RAW',modelOutputType:'SCREENING_FIRST_YEAR_CORROSION'};
+  const metrics=validationMetrics([good,screening]);
+  assert.equal(metrics.overall,null);
+  assert.equal(metrics.byPredictionBasis.ISO_9223_RAW.overall.n,1);
+  assert.equal(metrics.byPredictionBasis.ENGINEERING_SCREENING_RAW.overall.n,1);
+});
+
+test('zero corrosion-rate observations are retained and MAPE excludes them',()=>{
+  const zero={...good,observedRate:0,modelPredictionRate:0};
+  assert.equal(validateValidationPair(zero).valid,true);
+  assert.equal(validationMetrics([zero]).overall.mapePercent,null);
 });
 
 test('no eligible measured records means no validation decision',()=>{
