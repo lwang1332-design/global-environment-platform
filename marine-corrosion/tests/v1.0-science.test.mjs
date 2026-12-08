@@ -104,6 +104,7 @@ test('missing pressure cannot be silently replaced by sea-level pressure for SO2
 
 import {iso9225EvidenceStatus} from '../model-v330.js';
 import {inputReadiness,validateV331Inputs,deriveManagedOverrides} from '../input-policy-v331.js';
+import {mergeEnvironments} from '../run-controller-v330.js';
 
 const fullEvidenceInputs={
   so2Mode:'pd',so2Pd:2.5,isoSd:45,
@@ -187,6 +188,27 @@ test('full-year model keeps formal ISO result blocked until both measured eviden
   assert.ok(Math.abs(measuredPc.summary.isoFirstYearCorrosion-measured.summary.isoFirstYearCorrosion)<1e-12);
   assert.ok(measured.engineeringModelRegister.length>=16);
   assert.ok(measured.engineeringModelRegister.every(x=>x.id&&x.equation&&x.sourceBasis&&x.applicability&&x.calibrationStatus));
+});
+
+
+test('multi-year CAMS monthly source coverage counts missing-year samples rather than overstating coverage',()=>{
+  const yearEnv=(year,meta)=>{
+    const time=Array.from({length:12},(_,m)=>new Date(Date.UTC(year,m,1)).toISOString());
+    const weather={time,provenance:{source:'weather'}};
+    const cams={time,so2:time.map(()=>meta?1e-9:null),flags:{so2:time.map(()=>meta?'DATA':'MISSING')},fieldMeta:meta?{so2:meta}:{},provenance:{source:meta?'CAMS EAC4':'missing'}};
+    return {year,weather,cams,ocean:{time,flags:{},provenance:{source:'ocean'}}};
+  };
+  const merged=mergeEnvironments([
+    yearEnv(2022,{source:'CAMS EAC4 monthly reanalysis',sourceTemporalResolution:'monthly',sourceSampleCount:12,validSampleCount:12,expectedSampleCount:12,sourceCoveragePercent:100,effectiveTimeCoveragePercent:100,missingMonths:[]}),
+    yearEnv(2023,null),
+    yearEnv(2024,{source:'CAMS EAC4 monthly reanalysis',sourceTemporalResolution:'monthly',sourceSampleCount:12,validSampleCount:9,expectedSampleCount:12,sourceCoveragePercent:75,effectiveTimeCoveragePercent:75,missingMonths:['2024-02','2024-05','2024-09']})
+  ]);
+  assert.equal(merged.cams.fieldMeta.so2.sourceTemporalResolution,'monthly');
+  assert.equal(merged.cams.fieldMeta.so2.expectedSampleCount,36);
+  assert.equal(merged.cams.fieldMeta.so2.validSampleCount,21);
+  assert.equal(merged.cams.fieldMeta.so2.sourceCoveragePercent,58.333333333333336);
+  assert.equal(merged.cams.fieldMeta.so2.perYear[1].sourceCoveragePercent,0);
+  assert.equal(merged.cams.fieldMeta.so2.missingMonths.length,15);
 });
 
 test('surface chloride inventory uses explicit initial state or labels the zero assumption',()=>{
