@@ -111,13 +111,15 @@
     "surface chloride initial state",
     "CAMS monthly original-sample coverage",
     "ISO TOW class boundaries and missing-value handling",
+    "negative corrosion rate and invalid density guards",
+    "ISO TOW class boundaries and missing-value handling",
     "negative corrosion rate and invalid density guards"
   ],
   "lastPassingCi": {
-    "runId": 47973639350,
-    "commit": "6c07ef974d25ef50360765d8752f588077c55015",
+    "runId": 47974113924,
+    "commit": "86fbd3db28e8c7e84d3ce9702a30ad17a8c2d03d",
     "result": "success",
-    "testsPassed": 20,
+    "testsPassed": 21,
     "testsFailed": 0
   }
 }
