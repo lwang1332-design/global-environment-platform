@@ -214,6 +214,28 @@ test('multi-year CAMS monthly source coverage counts missing-year samples rather
   assert.equal(merged.cams.fieldMeta.so2.missingMonths.length,15);
 });
 
+test('multi-year CAMS coverage is tracked independently for SO2 and all three sea-salt bins',()=>{
+  const yearEnv=(year,validCount,hasMeta=true)=>{
+    const time=Array.from({length:12},(_,m)=>new Date(Date.UTC(year,m,1)).toISOString());
+    const cams={time,flags:{},fieldMeta:{},provenance:{source:hasMeta?'CAMS EAC4':'missing'}};
+    for(const field of ['so2','ss1','ss2','ss3']){
+      cams[field]=time.map((_,i)=>i<validCount?1e-9:null);
+      cams.flags[field]=cams[field].map(v=>v===null?'MISSING':'DATA');
+      if(hasMeta)cams.fieldMeta[field]={source:'CAMS EAC4 monthly reanalysis',sourceTemporalResolution:'monthly',sourceSampleCount:12,validSampleCount:validCount,expectedSampleCount:12,sourceCoveragePercent:100*validCount/12,effectiveTimeCoveragePercent:100*validCount/12,missingMonths:time.slice(validCount).map(t=>t.slice(0,7)),referenceRhPercent:field.startsWith('ss')?80:undefined};
+    }
+    return {year,weather:{time,provenance:{source:'weather'}},cams,ocean:{time,flags:{},provenance:{source:'ocean'}}};
+  };
+  const merged=mergeEnvironments([yearEnv(2022,12),yearEnv(2023,0,false),yearEnv(2024,9)]);
+  for(const field of ['so2','ss1','ss2','ss3']){
+    assert.equal(merged.cams.fieldMeta[field].expectedSampleCount,36);
+    assert.equal(merged.cams.fieldMeta[field].validSampleCount,21);
+    assert.equal(merged.cams.fieldMeta[field].sourceCoveragePercent,58.333333333333336);
+    assert.equal(merged.cams.fieldMeta[field].perYear[1].sourceCoveragePercent,0);
+    assert.equal(merged.cams.fieldMeta[field].missingMonths.length,15);
+  }
+  assert.equal(merged.cams.fieldMeta.ss1.referenceRhPercent,80);
+});
+
 test('surface chloride inventory uses explicit initial state or labels the zero assumption',()=>{
   const time=['2024-01-01T00:00:00Z','2024-01-01T01:00:00Z'];
   const repeated=v=>[v,v];

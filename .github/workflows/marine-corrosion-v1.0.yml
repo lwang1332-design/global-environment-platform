@@ -35,6 +35,6 @@ jobs:
       - name: Check CAMS backend Python syntax
         run: python3 -m py_compile marine-corrosion/direct-backend/api/so2.py
       - name: Run V1.0 and integration regression tests
-        run: node --test marine-corrosion/tests/*.test.mjs
+        run: node --test marine-corrosion/tests/v1.0-science.test.mjs marine-corrosion/tests/v332-so2-auto.test.mjs marine-corrosion/tests/validation-v1.test.mjs
       - name: Run CAMS backend request and field-contract tests
         run: python3 -m unittest marine-corrosion/tests/test_so2_backend.py
