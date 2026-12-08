@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Marine Corrosion Independent Validation Pair V1.0",
+  "type": "object",
+  "required": [
+    "pairId",
+    "recordId",
+    "siteId",
+    "siteGroup",
+    "latitude",
+    "longitude",
+    "heightM",
+    "exposureZone",
+    "material",
+    "materialGrade",
+    "measurementStandard",
+    "measurementMethod",
+    "measurementStartUtc",
+    "measurementEndUtc",
+    "predictionStartUtc",
+    "predictionEndUtc",
+    "observedRate",
+    "modelPredictionRate",
+    "unit",
+    "replicateCount",
+    "cleaningProcedure",
+    "reportId",
+    "labName",
+    "instrumentModel",
+    "calibrationCertificateId",
+    "rawFileSha256",
+    "inputSnapshotSha256",
+    "modelVersion",
+    "predictionBasis",
+    "datasetRole",
+    "metadataVerified",
+    "verifiedBy",
+    "verifiedAt"
+  ],
+  "properties": {
+    "pairId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "recordId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "siteId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "siteGroup": {
+      "type": "string",
+      "minLength": 1
+    },
+    "latitude": {
+      "type": "number",
+      "minimum": -90,
+      "maximum": 90
+    },
+    "longitude": {
+      "type": "number",
+      "minimum": -180,
+      "maximum": 180
+    },
+    "heightM": {
+      "type": "number",
+      "minimum": 2,
+      "maximum": 150
+    },
+    "exposureZone": {
+      "const": "atmospheric"
+    },
+    "material": {
+      "enum": [
+        "carbon_steel",
+        "zinc",
+        "copper",
+        "aluminium"
+      ]
+    },
+    "materialGrade": {
+      "type": "string",
+      "minLength": 1
+    },
+    "measurementStandard": {
+      "const": "ISO 9226:2012"
+    },
+    "measurementMethod": {
+      "type": "string",
+      "minLength": 1
+    },
+    "measurementStartUtc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "measurementEndUtc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "predictionStartUtc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "predictionEndUtc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "observedRate": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "modelPredictionRate": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "unit": {
+      "enum": [
+        "µm/a",
+        "μm/a",
+        "um/a"
+      ]
+    },
+    "replicateCount": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "uncertaintyRate": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "cleaningProcedure": {
+      "type": "string",
+      "minLength": 1
+    },
+    "reportId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "labName": {
+      "type": "string",
+      "minLength": 1
+    },
+    "instrumentModel": {
+      "type": "string",
+      "minLength": 1
+    },
+    "calibrationCertificateId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "rawFileSha256": {
+      "type": "string",
+      "pattern": "^[A-Fa-f0-9]{64}$"
+    },
+    "inputSnapshotSha256": {
+      "type": "string",
+      "pattern": "^[A-Fa-f0-9]{64}$"
+    },
+    "modelVersion": {
+      "const": "1.0.0"
+    },
+    "predictionBasis": {
+      "const": "ISO_9223_RAW"
+    },
+    "datasetRole": {
+      "enum": [
+        "benchmark",
+        "holdout"
+      ]
+    },
+    "metadataVerified": {
+      "const": true
+    },
+    "verifiedBy": {
+      "type": "string",
+      "minLength": 1
+    },
+    "verifiedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": true
+}
