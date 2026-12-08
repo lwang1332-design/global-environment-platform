@@ -29,7 +29,7 @@ jobs:
           node-version: '20'
       - name: Parse V1.0 browser and model modules
         run: |
-          for file in marine-corrosion/model-v330.js marine-corrosion/run-controller-v330.js marine-corrosion/run-controller-v332.js marine-corrosion/sources-v332.js marine-corrosion/input-policy-v331.js marine-corrosion/v331-ui-runtime.js marine-corrosion/app-browser.js; do
+          for file in marine-corrosion/model-v330.js marine-corrosion/model-worker-v330.js marine-corrosion/run-controller-v330.js marine-corrosion/run-controller-v332.js marine-corrosion/sources-v330.js marine-corrosion/sources-v332.js marine-corrosion/gis-browser-v330.js marine-corrosion/review-ui-v330.js marine-corrosion/v330-ui-patch.js marine-corrosion/input-policy-v331.js marine-corrosion/v331-ui-runtime.js marine-corrosion/app-browser.js; do
             node --input-type=module --check < "$file"
           done
       - name: Run V1.0 scientific regression tests

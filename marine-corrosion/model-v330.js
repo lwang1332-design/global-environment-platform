@@ -84,8 +84,8 @@ export function iso9224Attack(firstYearRate,material,years,estimate='B1'){
 export function iso9224Forecast(firstYearRate,material,designLife=25){
   if(!Number.isFinite(firstYearRate)||firstYearRate<0)return null;
   const life=clamp(Number(designLife)||25,1,100),years=[...new Set([1,3,5,10,15,20,life])].sort((a,b)=>a-b);
-  const unit=String(material||'carbon_steel')==='aluminium'?'g/(m²·a)':'μm/a';
-  return {standard:'ISO 9224:2012',basis:'ISO 9223 calculated first-year rate; projection only, not ISO 9226 specimen measurement',unit,designLifeYears:life,years:years.map(year=>({year,B1:iso9224Attack(firstYearRate,material,year,'B1'),B2:iso9224Attack(firstYearRate,material,year,'B2'),extensionBeyond20:year>20}))};
+  const unit=String(material||'carbon_steel')==='aluminium'?'g/m²':'μm';
+  return {standard:'ISO 9224:2012',quantity:'cumulative first-year corrosion attack projection',basis:'ISO 9223 calculated first-year rate; projection only, not ISO 9226 specimen measurement',unit,designLifeYears:life,years:years.map(year=>({year,B1:iso9224Attack(firstYearRate,material,year,'B1'),B2:iso9224Attack(firstYearRate,material,year,'B2'),extensionBeyond20:year>20}))};
 }
 export function iso9223Uncertainty(material,rate){
   if(!Number.isFinite(rate)||rate<0)return null;

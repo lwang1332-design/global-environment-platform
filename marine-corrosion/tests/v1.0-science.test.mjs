@@ -84,7 +84,7 @@ test('missing pressure cannot be silently replaced by sea-level pressure for SO2
     cloud:repeated(50),sw:repeated(100),blh:repeated(800),
     provenance:{source:'test-weather',type:'TEST'}
   };
-  const cams={time,ss1:repeated(1e-9),ss2:repeated(1e-9),ss3:repeated(1e-9),so2:repeated(1e-9),provenance:{source:'test-cams',type:'TEST'}};
+  const cams={time,ss1:repeated(1e-9),ss2:repeated(1e-9),ss3:repeated(1e-9),so2:repeated(1e-9),fieldMeta:{so2:{source:'CAMS EAC4 monthly reanalysis',sourceTemporalResolution:'monthly',sourceSampleCount:6,validSampleCount:6,expectedSampleCount:12,sourceCoveragePercent:50,effectiveTimeCoveragePercent:100}},flags:{so2:['DATA','DATA']},provenance:{source:'test-cams',type:'TEST'}};
   const ocean={time,hs:repeated(1.5),tp:repeated(7),salinity:repeated(35),provenance:{source:'test-ocean',type:'TEST'}};
   const result=computeModel({
     weather,cams,ocean,gis:{distanceToCoastKm:10,provenance:{source:'test-gis'}},
@@ -95,6 +95,10 @@ test('missing pressure cannot be silently replaced by sea-level pressure for SO2
   assert.equal(result.hourly[0].rho,null);
   assert.equal(result.hourly[0].so2Conc,null);
   assert.equal(result.hourly[0].isoSo2Dep,null);
+  const so2Quality=result.quality.find(q=>q.key==='so2');
+  assert.equal(so2Quality.sourceCoveragePercent,50);
+  assert.equal(so2Quality.sourceTemporalResolution,'monthly');
+  assert.equal(so2Quality.sourceSampleCount,6);
 });
 
 import {iso9225EvidenceStatus} from '../model-v330.js';
@@ -143,4 +147,29 @@ test('formal ISO evidence fails when period, record ID or verification is incomp
 
 test('V1.0 browser input runtime parses and imports without a browser global',async()=>{
   await import('../v331-ui-runtime.js');
+});
+
+test('full-year model keeps formal ISO result blocked until both measured evidence records exist',()=>{
+  const nHours=8784;
+  const time=Array.from({length:nHours},(_,i)=>new Date(Date.UTC(2024,0,1,i)).toISOString());
+  const series=(v)=>Array(nHours).fill(v);
+  const weather={time,t:series(20),td:series(15),rh:series(75),rain:series(0),u10:series(5),u100:series(8),wd:series(90),pressure:series(1013.25),cloud:series(50),sw:series(100),blh:series(800),provenance:{source:'test-weather',type:'TEST'}};
+  const cams={time,ss1:series(1e-9),ss2:series(1e-9),ss3:series(1e-9),so2:series(1e-9),provenance:{source:'test-cams',type:'TEST'}};
+  const ocean={time,hs:series(1.5),tp:series(7),salinity:series(35),provenance:{source:'test-ocean',type:'TEST'}};
+  const base={weather,cams,ocean,gis:{distanceToCoastKm:10,provenance:{source:'test-gis'}},cfg:{mode:'historical',requestedYears:[2024],height:10,designLife:25,minCoverage:.95,material:'carbon_steel',exposureZone:'atmospheric',latitude:0,longitude:0}};
+  const numericOnly=computeModel({...base,overrides:{so2Dep:2.5,isoChlorideDep:45}});
+  assert.equal(numericOnly.summary.isoFirstYearCorrosion,null);
+  assert.equal(numericOnly.summary.isoInputsReady,false);
+  assert.ok(Number.isFinite(numericOnly.summary.screeningFirstYearCorrosion));
+  const evidence={
+    so2Dep:2.5,isoChlorideDep:45,
+    so2DepEvidence:{method:'ISO9225_PD',periodStart:'2024-01-01',periodEnd:'2024-12-31',recordId:'SO2-2024-001',verified:true},
+    isoChlorideEvidence:{method:'ISO9225_WET_CANDLE',periodStart:'2024-01-01',periodEnd:'2024-12-31',recordId:'CL-2024-001',verified:true}
+  };
+  const measured=computeModel({...base,overrides:evidence});
+  assert.equal(measured.summary.isoEvidenceStatus.ready,true);
+  assert.equal(measured.summary.isoInputsReady,true);
+  assert.ok(Number.isFinite(measured.summary.isoFirstYearCorrosion));
+  assert.ok(Number.isFinite(measured.summary.iso9224Forecast?.years.find(x=>x.year===25)?.B1));
+  assert.equal(measured.summary.iso9224Forecast.unit,'μm');
 });

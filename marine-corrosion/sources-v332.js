@@ -33,10 +33,10 @@ function forecastToHourly(data,baseTimes){
   const a=alignSeries(baseTimes,raw,['so2'],{maxGapHours:6});
   const validSampleCount=raw.so2.filter(v=>number(v)!==null).length;
   const first=raw.time.length?new Date(raw.time[0]).getTime():NaN,last=raw.time.length?new Date(raw.time.at(-1)).getTime():NaN;
-  const expectedSampleCount=Number.isFinite(first)&&Number.isFinite(last)&&last>=first?Math.floor((last-first)/(3*3600000))+1:raw.time.length;
+  const expectedSampleCount=41;
   const sourceCoveragePercent=expectedSampleCount?100*validSampleCount/expectedSampleCount:0;
   const effectiveTimeCoveragePercent=a.so2?.length?100*a.so2.filter(v=>number(v)!==null).length/a.so2.length:0;
-  a.fieldMeta={so2:{source:'CAMS Global atmospheric composition forecast',unit:'kg/kg',originalUnit:data.units?.upstream||'kg kg**-1',unitBasis:'ADS API / lowest model level 137',resolution:data.resolution||'~0.4° / 3 h',sourceTemporalResolution:'3-hour',sourceSampleCount:raw.time.length,validSampleCount,expectedSampleCount,sourceCoveragePercent,effectiveTimeCoveragePercent,temporalHandling:'3 h CAMS forecast linearly aligned to platform hourly axis within bounded gaps'}};
+  a.fieldMeta={so2:{source:'CAMS Global atmospheric composition forecast',unit:'kg/kg',originalUnit:data.units?.upstream||'kg kg**-1',unitBasis:'ADS API / lowest model level 137',resolution:data.resolution||'~0.4° / 3 h',sourceTemporalResolution:'3-hour',expectedForecastHours:120,expectedIntervalHours:3,sourceSampleCount:raw.time.length,validSampleCount,expectedSampleCount,sourceCoveragePercent,effectiveTimeCoveragePercent,temporalHandling:'3 h CAMS forecast linearly aligned to platform hourly axis within bounded gaps'}};
   a.provenance={type:'DATA/FORECAST',source:'CAMS Global atmospheric composition forecast',dataset:data.dataset,modelLevel:data.modelLevel,cycle:data.cycle,grid:data.grid||null,resolution:data.resolution,retrievedAt:data.retrievedAt,sourceSampleCount:raw.time.length,validSampleCount,expectedSampleCount,sourceCoveragePercent,autoSo2:true};
   return a;
 }
