@@ -103,7 +103,7 @@ test('missing pressure cannot be silently replaced by sea-level pressure for SO2
 });
 
 import {iso9225EvidenceStatus} from '../model-v330.js';
-import {inputReadiness,validateV331Inputs} from '../input-policy-v331.js';
+import {inputReadiness,validateV331Inputs,deriveManagedOverrides} from '../input-policy-v331.js';
 
 const fullEvidenceInputs={
   so2Mode:'pd',so2Pd:2.5,isoSd:45,
@@ -111,7 +111,7 @@ const fullEvidenceInputs={
   sdEvidenceMethod:'ISO9225_WET_CANDLE',sdPeriodStart:'2024-01-01',sdPeriodEnd:'2024-12-31',sdEvidenceRef:'CL-REPORT-001',sdEvidenceVerified:true
 };
 
-test('formal ISO 9223 requires traceable direct SO2 Pd and wet-candle chloride Sd evidence',()=>{
+test('formal ISO 9223 requires traceable SO2 Pc/Pd and wet-candle chloride Sd evidence',()=>{
   const readiness=inputReadiness(fullEvidenceInputs);
   assert.equal(validateV331Inputs(fullEvidenceInputs).valid,true);
   assert.equal(readiness.formalIsoManualReady,true);
@@ -126,14 +126,19 @@ test('formal ISO 9223 requires traceable direct SO2 Pd and wet-candle chloride S
 
 test('ISO 9225 measured Pc can qualify, but CAMS SO2 cannot qualify as formal ISO evidence',()=>{
   const pcInputs={...fullEvidenceInputs,so2Mode:'pc',so2Pc:12,so2Pd:null,so2EvidenceMethod:'ISO9225_PC'};
+  const managed=deriveManagedOverrides(pcInputs,{});
+  assert.equal(managed.so2Dep,9.6);
+  assert.equal(managed.so2DepEvidence.inputMode,'pc');
+  assert.equal(managed.so2DepEvidence.conversionFactor,0.8);
   assert.equal(validateV331Inputs(pcInputs).valid,true);
   assert.equal(inputReadiness(pcInputs).formalIsoManualReady,true);
   const status=iso9225EvidenceStatus({
     so2DepEvidence:{method:'ISO9225_PC',inputMode:'pc',conversionFactor:0.8,periodStart:'2024-01-01',periodEnd:'2024-12-31',recordId:'SO2-PC-001',verified:true},
     isoChlorideEvidence:{method:'ISO9225_WET_CANDLE',periodStart:'2024-01-01',periodEnd:'2024-12-31',recordId:'CL-REPORT-001',verified:true}
   });
-  assert.equal(status.ready,false);
+  assert.equal(status.ready,true);
   assert.equal(status.so2PdReady,true);
+  assert.equal(status.chlorideSdReady,true);
   const camsOnly=iso9225EvidenceStatus({so2DepEvidence:{method:'CAMS_MODEL',inputMode:'auto',conversionFactor:0.8,periodStart:'2024-01-01',periodEnd:'2024-12-31',recordId:'CAMS-001',verified:true},isoChlorideEvidence:{method:'ISO9225_WET_CANDLE',periodStart:'2024-01-01',periodEnd:'2024-12-31',recordId:'CL-REPORT-001',verified:true}});
   assert.equal(camsOnly.ready,false);
   assert.equal(camsOnly.so2PdReady,false);

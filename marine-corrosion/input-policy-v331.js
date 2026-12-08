@@ -50,14 +50,14 @@ export function validateV331Inputs(raw={}){
     const expected=x.so2Mode==='pc'?'ISO9225_PC':x.so2Mode==='pd'?'ISO9225_PD':'';
     if(x.so2EvidenceMethod!==expected)errors.push('SO₂证据方法必须与输入方式一致（Pc或Pd）');
     const days=evidenceDays(x.so2PeriodStart,x.so2PeriodEnd);
-    if(days===null||days<365)errors.push('SO₂实测统计期间应覆盖至少360天');
+    if(days===null||days<365)errors.push('SO₂实测统计期间应覆盖至少365天');
     if(!x.so2EvidenceRef.trim())errors.push('请填写SO₂原始检测报告编号或数据记录ID');
     if(!x.so2EvidenceVerified)errors.push('请确认已核对SO₂原始检测报告及单位');
   }
   if(sdEvidenceEntered){
     const days=evidenceDays(x.sdPeriodStart,x.sdPeriodEnd);
     if(!['ISO9225_WET_CANDLE','OTHER_DOCUMENTED'].includes(x.sdEvidenceMethod))errors.push('请选择Cl⁻检测方法');
-    if(days===null||days<365)errors.push('Cl⁻实测统计期间应覆盖至少360天');
+    if(days===null||days<365)errors.push('Cl⁻实测统计期间应覆盖至少365天');
     if(!x.sdEvidenceRef.trim())errors.push('请填写Cl⁻原始检测报告编号或数据记录ID');
     if(!x.sdEvidenceVerified)errors.push('请确认已核对Cl⁻原始检测报告及单位');
   }
