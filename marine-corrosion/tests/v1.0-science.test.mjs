@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MODEL_VERSION, DEFAULTS, validateParameters, computeModel,
-  toTable2CorrosionRate, corrosionClass, chlorideClass,
+  toTable2CorrosionRate, corrosionClass, chlorideClass, isoTowClass,
   doseResponseDomainStatus, iso9223Uncertainty, iso9224Attack, iso9224Forecast,
   settlingVelocity, particleReynolds, camsAmbientDiameter,
   proxyAmbientDiameter, windAtHeight
@@ -20,6 +20,9 @@ test('V1.0 scientific kernel and guarded defaults',()=>{
 test('aluminium penetration rate converts to Table 2 mass loss unit before classification',()=>{
   assert.equal(toTable2CorrosionRate('aluminium',1,2.70),2.70);
   assert.equal(toTable2CorrosionRate('carbon_steel',1,2.70),1);
+  assert.equal(toTable2CorrosionRate('aluminium',-1),null);
+  assert.equal(toTable2CorrosionRate('aluminium',1,-1),null);
+  assert.equal(corrosionClass('carbon_steel',-1),'INVALID');
   assert.equal(corrosionClass('aluminium',2.70),'C4');
   assert.equal(corrosionClass('aluminium',.60),'C2');
 });
@@ -271,4 +274,17 @@ test('ISO 9224 B1/B2 time exponents match the four reference metals',()=>{
     assert.ok(Math.abs(iso9224Attack(1,material,20,'B1')-20**b1)<1e-12,material+' B1');
     assert.ok(Math.abs(iso9224Attack(1,material,20,'B2')-20**b2)<1e-12,material+' B2');
   }
+});
+
+test('ISO TOW class returns N/A for missing data and applies all boundary limits',()=>{
+  assert.equal(isoTowClass(NaN),'N/A');
+  assert.equal(isoTowClass(-1),'INVALID');
+  assert.equal(isoTowClass(10),'τ1');
+  assert.equal(isoTowClass(10.0001),'τ2');
+  assert.equal(isoTowClass(250),'τ2');
+  assert.equal(isoTowClass(250.0001),'τ3');
+  assert.equal(isoTowClass(2500),'τ3');
+  assert.equal(isoTowClass(2500.0001),'τ4');
+  assert.equal(isoTowClass(5500),'τ4');
+  assert.equal(isoTowClass(5500.0001),'τ5');
 });
