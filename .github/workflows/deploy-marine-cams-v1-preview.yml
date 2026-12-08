@@ -1,0 +1,143 @@
+name: Deploy Marine CAMS V1.0 Preview and Verify Four Variables
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      PROJECT_NAME: global-marine-corrosion-direct-v332
+      TEAM_SLUG: lwang1332-4885
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      CAMS_ADS_API_KEY: ${{ secrets.CAMS_ADS_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check required secrets without printing values
+        shell: bash
+        run: |
+          missing=0
+          if [ -z "$VERCEL_TOKEN" ]; then echo '::error::Missing VERCEL_TOKEN'; missing=1; fi
+          if [ -z "$CAMS_ADS_API_KEY" ]; then echo '::error::Missing CAMS_ADS_API_KEY'; missing=1; fi
+          exit "$missing"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Link existing backend project
+        working-directory: marine-corrosion/direct-backend
+        run: npx --yes vercel@latest link --yes --project "$PROJECT_NAME" --scope "$TEAM_SLUG" --token "$VERCEL_TOKEN"
+
+      - name: Deploy V1.0 backend to Preview only
+        id: deploy
+        working-directory: marine-corrosion/direct-backend
+        shell: bash
+        run: |
+          set +x
+          npx --yes vercel@latest deploy --yes --scope "$TEAM_SLUG" --token "$VERCEL_TOKEN" --env CAMS_ADS_API_KEY="$CAMS_ADS_API_KEY" 2>&1 | tee /tmp/vercel-preview.log
+          PREVIEW_URL=$(grep -Eo 'https://[A-Za-z0-9.-]+\.vercel\.app' /tmp/vercel-preview.log | tail -1)
+          if [ -z "$PREVIEW_URL" ]; then
+            echo '::error::Could not extract Vercel Preview URL'
+            exit 1
+          fi
+          echo "preview_url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"
+          echo "Preview deployment created: $PREVIEW_URL"
+          echo "Production alias was not changed."
+
+      - name: Verify EAC4 and Forecast four-variable payloads
+        env:
+          PREVIEW_URL: ${{ steps.deploy.outputs.preview_url }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, math, time
+          from urllib.error import HTTPError
+          from urllib.parse import quote
+          from urllib.request import Request, urlopen
+
+          BASE = PREVIEW_URL.rstrip("/") + "/api/so2"
+
+          def request_json(method, url, payload=None, timeout=300):
+              data = None if payload is None else json.dumps(payload).encode("utf-8")
+              req = Request(url, data=data, method=method, headers={"Content-Type": "application/json"})
+              try:
+                  with urlopen(req, timeout=timeout) as r:
+                      return r.status, json.loads(r.read().decode("utf-8"))
+              except HTTPError as e:
+                  body=e.read().decode("utf-8","replace")
+                  try: parsed=json.loads(body)
+                  except Exception: parsed={"body":body[:1000]}
+                  raise RuntimeError("HTTP %s: %s"%(e.code,parsed)) from None
+
+          def submit_wait(label,payload,dataset,level,expected):
+              status,body=request_json("POST",BASE,payload,timeout=60)
+              if status!=202 or body.get("configured") is not True:
+                  raise RuntimeError("%s submit failed: %s %s"%(label,status,body))
+              if body.get("dataset")!=dataset or str(body.get("modelLevel"))!=level:
+                  raise RuntimeError("%s submit metadata mismatch: %s"%(label,body))
+              job=body.get("jobId")
+              if not isinstance(job,str) or len(job)<8: raise RuntimeError("%s missing job id"%label)
+              deadline=time.time()+900
+              polls=0
+              while time.time()<deadline:
+                  time.sleep(max(2,min(15,int(body.get("retryAfterSeconds") or 5))))
+                  status,body=request_json("GET",BASE+"?job="+quote(job,safe=""),timeout=300)
+                  polls+=1
+                  if status==202:
+                      if isinstance(body.get("jobId"),str): job=body["jobId"]
+                      if polls%8==0: print("%s still running; poll=%s status=%s"%(label,polls,body.get("status")))
+                      continue
+                  if status!=200: raise RuntimeError("%s unexpected poll status %s"%(label,status))
+                  if body.get("configured") is not True: raise RuntimeError("%s completed without configured=true"%label)
+                  if body.get("dataset")!=dataset or str(body.get("modelLevel"))!=level:
+                      raise RuntimeError("%s completed metadata mismatch"%label)
+                  if body.get("seaSaltMassBasis")!="RH80" or body.get("seaSaltSizeBasis")!="RH80":
+                      raise RuntimeError("%s RH80 metadata missing"%label)
+                  if abs(float(body.get("dryMassFactor",0))-4.3)>1e-12:
+                      raise RuntimeError("%s dry mass factor mismatch"%label)
+                  if abs(float(body.get("radiusRatio80ToDry",0))-1.99)>1e-12:
+                      raise RuntimeError("%s RH80 radius ratio mismatch"%label)
+                  times=body.get("time")
+                  if not isinstance(times,list) or len(times)!=expected or len(set(times))!=expected:
+                      raise RuntimeError("%s expected %s unique time samples, got %s"%(label,expected,len(times or [])))
+                  fields=("so2","ss1","ss2","ss3")
+                  units=body.get("units",{})
+                  coverage=body.get("coverageByField",{})
+                  for field in fields:
+                      vals=body.get(field)
+                      if not isinstance(vals,list) or len(vals)!=expected:
+                          raise RuntimeError("%s missing field %s"%(label,field))
+                      finite=[float(x) for x in vals if isinstance(x,(int,float)) and math.isfinite(float(x)) and float(x)>=0]
+                      if len(finite)<expected*0.95:
+                          raise RuntimeError("%s %s valid sample count %s/%s"%(label,field,len(finite),expected))
+                      if units.get(field)!="kg/kg":
+                          raise RuntimeError("%s %s unit mismatch: %s"%(label,field,units.get(field)))
+                      if float(coverage.get(field,0))<0.95:
+                          raise RuntimeError("%s %s source coverage below 95%%"%(label,field))
+                  print(json.dumps({
+                      "test":label,"dataset":dataset,"modelLevel":level,"samples":expected,
+                      "coverageByField":coverage,"units":units,"grid":body.get("grid"),
+                      "cycle":body.get("cycle"),"seaSaltMassBasis":body.get("seaSaltMassBasis"),
+                      "retrievedAt":body.get("retrievedAt")
+                  },ensure_ascii=False))
+                  return body
+              raise RuntimeError("%s timed out waiting for ADS"%label)
+
+          historical=submit_wait(
+              "EAC4-2025",
+              {"lat":22.2,"lon":113.7,"mode":"historical","year":2025},
+              "cams-global-reanalysis-eac4-monthly","60",12
+          )
+          forecast=submit_wait(
+              "Forecast-current",
+              {"lat":22.2,"lon":113.7,"mode":"current"},
+              "cams-global-atmospheric-composition-forecasts","137",41
+          )
+          print("CAMS V1.0 FOUR-FIELD PREVIEW E2E PASS")
+          PY
