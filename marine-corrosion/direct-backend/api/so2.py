@@ -11,6 +11,19 @@ from urllib.parse import parse_qs, urlparse
 ALLOWED_ORIGINS = {"https://lwang1332-design.github.io"}
 ADS_URL = os.environ.get("CAMS_ADS_URL", "https://ads.atmosphere.copernicus.eu/api")
 ADS_KEY = os.environ.get("CAMS_ADS_API_KEY")
+API_VERSION = "1.0.0"
+CAMS_ADS_VARIABLES = {
+    "so2": "sulphur_dioxide",
+    "ss1": "sea_salt_aerosol_0.03-0.5um_mixing_ratio",
+    "ss2": "sea_salt_aerosol_0.5-5um_mixing_ratio",
+    "ss3": "sea_salt_aerosol_5-20um_mixing_ratio",
+}
+CAMS_FIELD_ALIASES = {
+    "so2": {"so2", "so2_conc", "sulphur_dioxide", "sulfur_dioxide"},
+    "ss1": {"aermr01", "sea_salt_aerosol_0.03-0.5um_mixing_ratio"},
+    "ss2": {"aermr02", "sea_salt_aerosol_0.5-5um_mixing_ratio"},
+    "ss3": {"aermr03", "sea_salt_aerosol_5-20um_mixing_ratio"},
+}
 JOB_RE = re.compile(r"^[A-Za-z0-9_-]{8,4096}$")
 REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9-]{8,200}$")
 
@@ -31,7 +44,7 @@ def build_eac4_request(year, lat, lon):
     return {
         "dataset": "cams-global-reanalysis-eac4-monthly",
         "request": {
-            "variable": ["sulphur_dioxide"],
+            "variable": list(CAMS_ADS_VARIABLES.values()),
             "model_level": ["60"],
             "year": [str(year)],
             "month": [f"{m:02d}" for m in range(1, 13)],
@@ -140,16 +153,37 @@ def _open_dataset(path):
     return xr.open_dataset(path)
 
 
-def _find_so2_var(ds):
-    for key in ds.data_vars:
-        name = key.lower()
-        attrs = ds[key].attrs or {}
-        text = " ".join(str(attrs.get(k, "")) for k in ("long_name", "standard_name", "short_name")).lower()
-        if name in {"so2", "so2_conc", "sulphur_dioxide"} or "sulphur dioxide" in text or "sulfur dioxide" in text:
-            return key
-    if len(ds.data_vars) == 1:
-        return next(iter(ds.data_vars))
-    raise RuntimeError("Unable to identify CAMS sulphur dioxide variable")
+def _normalise_name(value):
+    return re.sub(r"[^a-z0-9]+", "", str(value or "").lower().replace("µ", "u"))
+
+
+def _find_cams_vars(ds):
+    found = {}
+    for field, aliases in CAMS_FIELD_ALIASES.items():
+        candidates = {_normalise_name(x) for x in aliases}
+        matches = []
+        for key in ds.data_vars:
+            attrs = ds[key].attrs or {}
+            attr_text = " ".join(str(attrs.get(k, "")) for k in (
+                "long_name", "standard_name", "short_name", "GRIB_shortName", "GRIB_name"
+            ))
+            names = {_normalise_name(key), _normalise_name(attr_text)}
+            if any(candidate and any(candidate in name for name in names) for candidate in candidates):
+                matches.append(key)
+        if len(matches) > 1:
+            raise RuntimeError(f"Ambiguous CAMS variable mapping for {field}: {matches}")
+        if not matches:
+            raise RuntimeError(f"CAMS NetCDF is missing requested field {field}")
+        found[field] = matches[0]
+    return found
+
+
+def _canonical_mixing_ratio_unit(unit):
+    raw = str(unit or "kg kg**-1")
+    normalised = re.sub(r"[\s{}^*]", "", raw.lower())
+    if normalised not in {"kgkg-1", "kg/kg"}:
+        raise RuntimeError(f"Unsupported CAMS mass-mixing-ratio unit: {raw}")
+    return raw
 
 
 def _nearest_point(ds, lat, lon):
@@ -196,13 +230,26 @@ def _extract(path, lat, lon, mode, year=None, cycle=None):
     ds = _open_dataset(path)
     try:
         point, grid = _nearest_point(ds, lat, lon)
-        key = _find_so2_var(point)
-        arr = np.asarray(point[key].values, dtype=float).reshape(-1)
-        good = [float(x) if np.isfinite(x) and x >= 0 else None for x in arr]
-        times = _time_values(point, len(good), mode, year=year, cycle=cycle)
-        if len(times) != len(good):
-            raise RuntimeError(f"CAMS time/value length mismatch: {len(times)} vs {len(good)}")
-        return times, good, str(point[key].attrs.get("units", "kg kg**-1")), grid
+        keys = _find_cams_vars(point)
+        fields, upstream_units, expected_count = {}, {}, None
+        for field, key in keys.items():
+            arr = np.asarray(point[key].values, dtype=float).reshape(-1)
+            if expected_count is None:
+                expected_count = len(arr)
+            elif len(arr) != expected_count:
+                raise RuntimeError(f"CAMS field length mismatch for {field}: {len(arr)} vs {expected_count}")
+            unit = _canonical_mixing_ratio_unit((point[key].attrs or {}).get("units", "kg kg**-1"))
+            upstream_units[field] = unit
+            fields[field] = [float(x) if np.isfinite(x) and x >= 0 else None for x in arr]
+        if len(set(upstream_units.values())) != 1:
+            raise RuntimeError(f"CAMS fields have inconsistent upstream units: {upstream_units}")
+        times = _time_values(point, expected_count or 0, mode, year=year, cycle=cycle)
+        if len(times) != (expected_count or 0):
+            raise RuntimeError(f"CAMS time/value length mismatch: {len(times)} vs {expected_count}")
+        parsed = [datetime.fromisoformat(x.replace("Z", "+00:00")) for x in times]
+        if len(set(times)) != len(times) or any(b <= a for a, b in zip(parsed, parsed[1:])):
+            raise RuntimeError("CAMS time axis contains duplicate or non-increasing timestamps")
+        return times, fields, upstream_units, grid
     finally:
         ds.close()
 
@@ -224,9 +271,13 @@ def _result_from_remote(meta):
     try:
         remote.download(target)
         cycle = datetime.fromisoformat(meta["cycle"].replace("Z", "+00:00")) if meta.get("cycle") else None
-        time, so2, unit, grid = _extract(target, meta["lat"], meta["lon"], meta["mode"], year=meta.get("year"), cycle=cycle)
+        time, fields, upstream_units, grid = _extract(target, meta["lat"], meta["lon"], meta["mode"], year=meta.get("year"), cycle=cycle)
+        coverage_by_field = {
+            field: sum(x is not None for x in values) / max(1, len(values))
+            for field, values in fields.items()
+        }
         return "complete", {
-            "version": "3.3.2",
+            "version": API_VERSION,
             "configured": True,
             "source": "CAMS EAC4 monthly reanalysis" if meta["mode"] == "historical" else "CAMS Global atmospheric composition forecast",
             "dataset": meta["dataset"],
@@ -235,10 +286,15 @@ def _result_from_remote(meta):
             "resolution": meta["resolution"],
             **({"cycle": meta["cycle"]} if meta.get("cycle") else {}),
             "time": time,
-            "so2": so2,
-            "units": {"so2": "kg/kg", "upstream": unit},
+            **fields,
+            "units": {**{field: "kg/kg" for field in fields}, "upstream": next(iter(upstream_units.values())), "upstreamByField": upstream_units},
+            "seaSaltMassBasis": "RH80",
+            "seaSaltSizeBasis": "RH80",
+            "dryMassFactor": 4.3,
+            "radiusRatio80ToDry": 1.99,
             "grid": grid,
-            "coverage": sum(x is not None for x in so2) / max(1, len(so2)),
+            "coverageByField": coverage_by_field,
+            "coverage": min(coverage_by_field.values()) if coverage_by_field else 0,
             "retrievedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         }
     finally:
@@ -284,7 +340,7 @@ class handler(BaseHTTPRequestHandler):
         if origin and origin not in ALLOWED_ORIGINS:
             return self._json(403, {"error": {"code": "ORIGIN", "message": "Origin not allowed"}})
         if not ADS_KEY:
-            return self._json(503, {"version": "3.3.2", "configured": False, "error": {"code": "NOT_CONFIGURED", "message": "CAMS_ADS_API_KEY is not configured on the server"}})
+            return self._json(503, {"version": API_VERSION, "configured": False, "error": {"code": "NOT_CONFIGURED", "message": "CAMS_ADS_API_KEY is not configured on the server"}})
         try:
             p = self._params()
             if self.command == "GET" and p.get("job"):
