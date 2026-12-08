@@ -30,7 +30,7 @@ export function measurementEvidenceReady(evidence,kind){
   if(!evidence||evidence.verified!==true||!String(evidence.recordId||'').trim())return false;
   const days=evidenceDays(evidence.periodStart,evidence.periodEnd);
   if(days===null||days<360)return false;
-  if(kind==='so2')return ['ISO9225_PC','ISO9225_PD'].includes(evidence.method);
+  if(kind==='so2')return evidence.method==='ISO9225_PD';
   if(kind==='chloride')return evidence.method==='ISO9225_WET_CANDLE';
   return false;
 }
@@ -119,7 +119,7 @@ export function inputReadiness(raw={}){
   const so2Evidence={method:x.so2EvidenceMethod,periodStart:x.so2PeriodStart,periodEnd:x.so2PeriodEnd,recordId:x.so2EvidenceRef,verified:x.so2EvidenceVerified};
   const sdEvidence={method:x.sdEvidenceMethod,periodStart:x.sdPeriodStart,periodEnd:x.sdPeriodEnd,recordId:x.sdEvidenceRef,verified:x.sdEvidenceVerified};
   const so2EvidenceReady=measurementEvidenceReady(so2Evidence,'so2'),sdEvidenceReady=measurementEvidenceReady(sdEvidence,'chloride');
-  return {environmentScreening:true,manualPd,corrosionScreeningManualReady:manualPd!==null,so2EvidenceReady,sdEvidenceReady,formalIsoManualReady:manualPd!==null&&x.isoSd!==null&&so2EvidenceReady&&sdEvidenceReady,wetConfigured:x.wetEnabled&&x.wetRatePerMm!==null&&x.wetHeightM!==null,gisManual:x.gisEnabled};
+  return {environmentScreening:true,manualPd,corrosionScreeningManualReady:manualPd!==null,so2EvidenceReady,sdEvidenceReady,formalIsoManualReady:x.so2Mode==='pd'&&manualPd!==null&&x.isoSd!==null&&so2EvidenceReady&&sdEvidenceReady,formalIsoRequirement:'direct ISO 9225 Pd + ISO 9225 wet-candle Sd; each >=360 days',wetConfigured:x.wetEnabled&&x.wetRatePerMm!==null&&x.wetHeightM!==null,gisManual:x.gisEnabled};
 }
 
 export function stableInputHash(raw={}){

@@ -1,6 +1,6 @@
 import './v330-ui-patch.js';
 import {DEFAULTS,doseResponse,corrosionClass,toTable2CorrosionRate} from './model-v330.js';
-import {APP_VERSION,INPUT_STORAGE_KEY,APPLIED_HASH_KEY,normalizeV331Inputs,validateV331Inputs,deriveManagedOverrides,deriveManagedModelParams,stableInputHash} from './input-policy-v331.js';
+import {APP_VERSION,INPUT_STORAGE_KEY,APPLIED_HASH_KEY,normalizeV331Inputs,validateV331Inputs,deriveManagedOverrides,deriveManagedModelParams,stableInputHash,inputReadiness} from './input-policy-v331.js';
 
 const $=s=>document.querySelector(s);
 const $$=s=>[...document.querySelectorAll(s)];
@@ -8,7 +8,7 @@ const readJson=(key,def={})=>{try{return JSON.parse(localStorage.getItem(key)||'
 const n=v=>{if(v===null||v===undefined||String(v).trim()===''||String(v).trim()==='—')return null;const x=Number(String(v).replace(/,/g,''));return Number.isFinite(x)?x:null};
 
 function seedInputs(){
-  const saved=readJson(INPUT_STORAGE_KEY,null);
+  const saved=readJson(INPUT_STORAGE_KEY,null)||readJson('marineV331Inputs',null);
   if(saved)return normalizeV331Inputs(saved);
   const o=readJson('marineOverrides',{}),p=readJson('marineModelParams',{});
   return normalizeV331Inputs({
@@ -22,9 +22,11 @@ function seedInputs(){
 }
 
 function patchVersion(){
-  if(!document.title.includes(`V${APP_VERSION}`))document.title=document.title.replace(/V3\.(2\.8|3\.0)/g,`V${APP_VERSION}`);
-  $$('.brand-title').forEach(el=>{if(!el.textContent.includes(`V${APP_VERSION}`))el.textContent=el.textContent.replace(/V3\.(2\.8|3\.0)/g,`V${APP_VERSION}`)});
+  const displayVersion='V1.0.0';
+  document.title=document.title.replace(/V3\\.\\d+\\.\\d+/g,displayVersion);
+  $$('.brand-title').forEach(el=>{el.textContent=el.textContent.replace(/V3\\.\\d+\\.\\d+/g,displayVersion)});
   try{const u=new URL(location.href);if(u.searchParams.get('v')!==APP_VERSION){u.searchParams.set('v',APP_VERSION);history.replaceState({},'',u.pathname+'?'+u.searchParams.toString()+u.hash)}}catch{}
+}
 }
 
 function ensureStyle(){
@@ -34,28 +36,43 @@ function ensureStyle(){
   `;document.head.append(s);
 }
 
-function cardHtml(x){return `<section id="v331InputPanel" class="panel v331-input-panel" aria-label="V3.3.1 缺失数据补齐">
-<div class="v331-head"><div><h2>V3.3.1 缺失数据补齐与计算级别</h2><p>默认先完成环境与海盐Screening；补SO₂后输出工程腐蚀筛查；再补ISO 9225湿烛等效Sd后升级正式ISO 9223。</p></div><span class="tag calc">CALCULABILITY</span></div>
-<div class="v331-levels"><div id="v331L1" class="v331-level ready"><b>L1 环境Screening</b><small>始终可算：气象 / 海盐 / Cl⁻ / 湿润 / GIS</small></div><div id="v331L2" class="v331-level warn"><b>L2 腐蚀Screening</b><small>需要SO₂ Pc或Pd；工程Cl⁻作为相对输入</small></div><div id="v331L3" class="v331-level"><b>L3 正式ISO 9223</b><small>还需ISO 9225等效Sd</small></div></div>
+function cardHtml(x){return `<section id="v331InputPanel" class="panel v331-input-panel" aria-label="V1.0 数据补齐与ISO证据">
+<div class="v331-head"><div><h2>V1.0 数据补齐与ISO证据核验</h2><p>先完成L1环境筛查；SO₂与工程Cl⁻可用于L2相对筛查；正式L3仅接受SO₂直接Pd及Cl⁻湿烛Sd的ISO 9225实测证据。</p></div><span class="tag calc">SCIENCE GATE</span></div>
+<div class="v331-levels"><div id="v331L1" class="v331-level ready"><b>L1 环境Screening</b><small>气象 / 海盐 / Cl⁻ / 湿润 / GIS</small></div><div id="v331L2" class="v331-level warn"><b>L2 腐蚀Screening</b><small>SO₂ Pc/Pd + 工程Cl⁻，非正式ISO</small></div><div id="v331L3" class="v331-level"><b>L3 正式ISO 9223</b><small>直接Pd + 湿烛Sd实测证据</small></div></div>
 <div class="v331-grid">
-<div class="v331-field v331-wide"><span>SO₂输入方式</span><select id="v331So2Mode"><option value="auto">自动：优先CAMS；缺失则只做L1</option><option value="pc">人工输入空气浓度 Pc（推荐）</option><option value="pd">人工直接输入ISO Pd</option></select><em>人工Pc按 Pd = 0.8 × Pc 自动换算。</em></div>
+<div class="v331-field v331-wide"><span>SO₂输入方式</span><select id="v331So2Mode"><option value="auto">自动：Historical=CAMS EAC4月平均；Current=CAMS Forecast</option><option value="pc">人工输入空气浓度 Pc（仅工程换算）</option><option value="pd">人工输入ISO Pd（正式L3候选）</option></select><em>Pc→Pd = 0.8×Pc仅作工程估算，不作为正式ISO实测Pd。</em></div>
 <div id="v331PcField" class="v331-field"><label>SO₂ Pc</label><input id="v331So2Pc" type="number" min="0" max="2000" step="0.01" value="${x.so2Pc??''}" placeholder="例如 12.6"><em>μg/m³</em></div>
-<div id="v331PdField" class="v331-field"><label>ISO Pd</label><input id="v331So2Pd" type="number" min="0" max="1000" step="0.01" value="${x.so2Pd??''}" placeholder="直接沉降率"><em>mg/(m²·d)</em></div>
-<div class="v331-field"><label>ISO 9225湿烛等效 Sd</label><input id="v331IsoSd" type="number" min="0" max="5000" step="0.01" value="${x.isoSd??''}" placeholder="无实测可留空"><em>mg/(m²·d)；留空时工程Cl⁻仅Screening</em></div>
-<div class="v331-field"><span>应用规则</span><em>输入改变后点击计算，系统保存补齐值并自动继续。</em><button id="v331Clear" class="v331-mini-action" type="button">清除本页人工补齐</button></div>
+<div id="v331PdField" class="v331-field"><label>SO₂ Pd</label><input id="v331So2Pd" type="number" min="0" max="1000" step="0.01" value="${x.so2Pd??''}" placeholder="直接沉降率"><em>mg/(m²·d)</em></div>
+<div class="v331-field"><label>Cl⁻湿烛等效Sd</label><input id="v331IsoSd" type="number" min="0" max="5000" step="0.01" value="${x.isoSd??''}" placeholder="无实测可留空"><em>mg/(m²·d)</em></div>
+<div class="v331-field"><span>操作</span><em>输入后点击“计算”；系统保存快照并重新计算。</em><button id="v331Clear" class="v331-mini-action" type="button">清除本页人工补齐</button></div>
+<details class="v331-advanced" open><summary>ISO 9225实测证据（正式L3准入）</summary><div class="v331-advanced-grid">
+<div class="v331-field"><label>SO₂检测方法</label><select id="v331So2EvidenceMethod"><option value="">未提供</option><option value="ISO9225_PD" ${x.so2EvidenceMethod==='ISO9225_PD'?'selected':''}>ISO 9225直接Pd沉降实测</option><option value="ISO9225_PC" ${x.so2EvidenceMethod==='ISO9225_PC'?'selected':''}>ISO 9225 Pc浓度实测（仅L2）</option><option value="OTHER_DOCUMENTED" ${x.so2EvidenceMethod==='OTHER_DOCUMENTED'?'selected':''}>其他方法（仅留档）</option></select></div>
+<div class="v331-field"><label>SO₂统计起始日期</label><input id="v331So2PeriodStart" type="date" value="${x.so2PeriodStart}"></div>
+<div class="v331-field"><label>SO₂统计结束日期</label><input id="v331So2PeriodEnd" type="date" value="${x.so2PeriodEnd}"></div>
+<div class="v331-field"><label>SO₂报告编号 / 数据ID</label><input id="v331So2EvidenceRef" type="text" value="${x.so2EvidenceRef}" placeholder="检测报告编号"></div>
+<label class="v331-check"><input id="v331So2EvidenceVerified" type="checkbox" ${x.so2EvidenceVerified?'checked':''}>已核对SO₂原始报告、方法及单位</label>
+<div class="v331-field"><label>Cl⁻检测方法</label><select id="v331SdEvidenceMethod"><option value="">未提供</option><option value="ISO9225_WET_CANDLE" ${x.sdEvidenceMethod==='ISO9225_WET_CANDLE'?'selected':''}>ISO 9225湿烛法</option><option value="OTHER_DOCUMENTED" ${x.sdEvidenceMethod==='OTHER_DOCUMENTED'?'selected':''}>其他方法（仅留档）</option></select></div>
+<div class="v331-field"><label>Cl⁻统计起始日期</label><input id="v331SdPeriodStart" type="date" value="${x.sdPeriodStart}"></div>
+<div class="v331-field"><label>Cl⁻统计结束日期</label><input id="v331SdPeriodEnd" type="date" value="${x.sdPeriodEnd}"></div>
+<div class="v331-field"><label>Cl⁻报告编号 / 数据ID</label><input id="v331SdEvidenceRef" type="text" value="${x.sdEvidenceRef}" placeholder="检测报告编号"></div>
+<label class="v331-check"><input id="v331SdEvidenceVerified" type="checkbox" ${x.sdEvidenceVerified?'checked':''}>已核对Cl⁻原始报告、湿烛方法及单位</label>
+<div class="v331-field v331-wide"><em>SO₂直接Pd和Cl⁻湿烛Sd的统计期间均须不少于360天，并填写报告编号。勾选仅表示用户已核对原始记录，不代表平台独立鉴定报告真伪。</em></div>
+</div></details>
 <details class="v331-advanced"><summary>高级输入：复杂海岸GIS / Wet deposition</summary><div class="v331-advanced-grid">
 <label class="v331-check"><input id="v331GisEnabled" type="checkbox" ${x.gisEnabled?'checked':''}>启用固定GIS人工覆盖（仅Screening）</label>
-<div class="v331-field"><label>最近距海</label><input id="v331GisCoast" type="number" min="0" max="2000" step="0.1" value="${x.gisDistanceToCoastKm??''}" placeholder="可选"><em>km</em></div>
-<div class="v331-field"><label>上风向海距</label><input id="v331GisSea" type="number" min="0" max="2000" step="0.1" value="${x.gisUpwindSeaDistanceKm??''}" placeholder="启用时必填"><em>km</em></div>
-<div class="v331-field"><label>有效Fetch</label><input id="v331GisFetch" type="number" min="0" max="2000" step="0.1" value="${x.gisFetchKm??''}" placeholder="启用时必填"><em>km</em></div>
+<div class="v331-field"><label>最近距海</label><input id="v331GisCoast" type="number" min="0" max="2000" step="0.1" value="${x.gisDistanceToCoastKm??''}"><em>km</em></div>
+<div class="v331-field"><label>上风向海距</label><input id="v331GisSea" type="number" min="0" max="2000" step="0.1" value="${x.gisUpwindSeaDistanceKm??''}"><em>km</em></div>
+<div class="v331-field"><label>有效Fetch</label><input id="v331GisFetch" type="number" min="0" max="2000" step="0.1" value="${x.gisFetchKm??''}"><em>km</em></div>
 <label class="v331-check"><input id="v331WetEnabled" type="checkbox" ${x.wetEnabled?'checked':''}>启用Wet deposition高级模型</label>
-<div class="v331-field"><label>清除系数 λr</label><input id="v331WetRate" type="number" min="0.00000001" max="100" step="any" value="${x.wetRatePerMm??''}" placeholder="需标定"><em>mm⁻¹</em></div>
-<div class="v331-field"><label>有效气柱 Heff</label><input id="v331WetHeight" type="number" min="0.1" max="10000" step="0.1" value="${x.wetHeightM??''}" placeholder="需标定"><em>m</em></div>
-<div class="v331-field"><span>边界</span><em>GIS固定覆盖不可替代GSHHG Direct；Wet参数无标定时保持关闭。</em></div>
-</div></details></div><div id="v331Status" class="v331-status">当前：L1环境Screening始终可用。</div></section>`}
+<div class="v331-field"><label>清除系数 λr</label><input id="v331WetRate" type="number" min="0.00000001" max="100" step="any" value="${x.wetRatePerMm??''}"><em>mm⁻¹</em></div>
+<div class="v331-field"><label>有效气柱 Heff</label><input id="v331WetHeight" type="number" min="0.1" max="10000" step="0.1" value="${x.wetHeightM??''}"><em>m</em></div>
+<div class="v331-field"><span>边界</span><em>GIS固定覆盖不能替代GSHHG Direct；Wet参数未经标定时保持关闭。</em></div>
+</div></details></div><div id="v331AutoSo2Note" class="v331-status">SO₂自动数据：Historical使用CAMS EAC4月平均，Current使用CAMS Forecast。月平均扩展到小时仅为时间轴对齐，不代表逐小时实测。</div><div id="v331Status" class="v331-status">当前：L1环境Screening始终可用。</div></section>`}
 
 function readForm(){return normalizeV331Inputs({
   so2Mode:$('#v331So2Mode')?.value,so2Pc:$('#v331So2Pc')?.value,so2Pd:$('#v331So2Pd')?.value,isoSd:$('#v331IsoSd')?.value,
+  so2EvidenceMethod:$('#v331So2EvidenceMethod')?.value,so2PeriodStart:$('#v331So2PeriodStart')?.value,so2PeriodEnd:$('#v331So2PeriodEnd')?.value,so2EvidenceRef:$('#v331So2EvidenceRef')?.value,so2EvidenceVerified:$('#v331So2EvidenceVerified')?.checked,
+  sdEvidenceMethod:$('#v331SdEvidenceMethod')?.value,sdPeriodStart:$('#v331SdPeriodStart')?.value,sdPeriodEnd:$('#v331SdPeriodEnd')?.value,sdEvidenceRef:$('#v331SdEvidenceRef')?.value,sdEvidenceVerified:$('#v331SdEvidenceVerified')?.checked,
   gisEnabled:$('#v331GisEnabled')?.checked,gisDistanceToCoastKm:$('#v331GisCoast')?.value,gisUpwindSeaDistanceKm:$('#v331GisSea')?.value,gisFetchKm:$('#v331GisFetch')?.value,
   wetEnabled:$('#v331WetEnabled')?.checked,wetRatePerMm:$('#v331WetRate')?.value,wetHeightM:$('#v331WetHeight')?.value
 })}
@@ -66,9 +83,9 @@ function setStatus(text,error=false){const el=$('#v331Status');if(!el)return;set
 function persistRuntime(x){
   const oldO=readJson('marineOverrides',{}),oldP=readJson('marineModelParams',{}),nextO=deriveManagedOverrides(x,oldO),nextP=deriveManagedModelParams(x,oldP);
   localStorage.setItem(INPUT_STORAGE_KEY,JSON.stringify(x));localStorage.setItem('marineOverrides',JSON.stringify(nextO));localStorage.setItem('marineModelParams',JSON.stringify(nextP));localStorage.setItem(APPLIED_HASH_KEY,stableInputHash(x));
-  const audit=readJson('marineAudit',[]);audit.unshift({time:new Date().toISOString(),type:'V331_INPUT_APPLY',before:{overrides:oldO,model:oldP},after:{overrides:nextO,model:nextP,v331Inputs:x},reason:'V3.3.1可计算性补齐'});localStorage.setItem('marineAudit',JSON.stringify(audit.slice(0,100)));
+  const audit=readJson('marineAudit',[]);audit.unshift({time:new Date().toISOString(),type:'V1_INPUT_APPLY',before:{overrides:oldO,model:oldP},after:{overrides:nextO,model:nextP,v331Inputs:x},reason:'V1.0数据补齐与ISO 9225证据核验'});localStorage.setItem('marineAudit',JSON.stringify(audit.slice(0,100)));
 }
-function clearManaged(){const o=readJson('marineOverrides',{}),p=readJson('marineModelParams',{});delete o.so2Dep;delete o.isoChlorideDep;delete p.wetScavengingRatePerMm;delete p.wetScavengingHeightM;localStorage.setItem('marineOverrides',JSON.stringify(o));localStorage.setItem('marineModelParams',JSON.stringify(p));localStorage.removeItem(INPUT_STORAGE_KEY);localStorage.removeItem(APPLIED_HASH_KEY);location.reload()}
+function clearManaged(){const o=readJson('marineOverrides',{}),p=readJson('marineModelParams',{});delete o.so2Dep;delete o.isoChlorideDep;delete o.so2DepEvidence;delete o.isoChlorideEvidence;delete p.wetScavengingRatePerMm;delete p.wetScavengingHeightM;localStorage.setItem('marineOverrides',JSON.stringify(o));localStorage.setItem('marineModelParams',JSON.stringify(p));localStorage.removeItem(INPUT_STORAGE_KEY);localStorage.removeItem(APPLIED_HASH_KEY);localStorage.removeItem('marineV331Inputs');localStorage.removeItem('marineV331AppliedHash');location.reload()}
 
 function bindCard(){
   if($('#v331InputPanel')?.dataset.bound==='1')return;$('#v331InputPanel').dataset.bound='1';
@@ -89,18 +106,20 @@ function manualPd(form){return form.so2Mode==='pc'&&Number.isFinite(form.so2Pc)?
 
 function updateLevelDisplay(){
   if(!$('#v331InputPanel'))return;
-  const form=readForm(),applied=stableInputHash(form)===localStorage.getItem(APPLIED_HASH_KEY),pdDom=metricNumber('SO₂沉降'),cl=metricNumber('Cl⁻沉降率'),t=statNumber('#dataStats','周期平均气温'),rh=statNumber('#dataStats','周期平均湿度'),material=$('#material')?.value||'carbon_steel';
-  const pd=Number.isFinite(pdDom)?pdDom:manualPd(form),formal=currentFormalClass();
+  const form=readForm(),applied=stableInputHash(form)===localStorage.getItem(APPLIED_HASH_KEY),readiness=inputReadiness(form),pdDom=metricNumber('SO₂沉降'),cl=metricNumber('Cl⁻沉降率'),t=statNumber('#dataStats','周期平均气温'),rh=statNumber('#dataStats','周期平均湿度'),material=$('#material')?.value||'carbon_steel';
+  const pd=Number.isFinite(pdDom)?pdDom:manualPd(form),formal=applied&&readiness.formalIsoManualReady?currentFormalClass():null;
   $('#v331L1')?.classList.add('ready');$('#v331L2')?.classList.toggle('ready',Number.isFinite(pd));$('#v331L2')?.classList.toggle('warn',!Number.isFinite(pd));$('#v331L3')?.classList.toggle('formal',!!formal);
-  if(formal){setText($('#isoLabel'),'FORMAL ISO 9223');setStatus('L3正式ISO：可追溯Pd与ISO 9225等效Sd已进入正式剂量响应。');return}
-  if(!applied&&manualPd(form)!==null){$('#v331ScreenResult')?.remove();setStatus('补齐输入已修改；点击“计算”后写入本次快照并刷新结果。');return}
+  if(formal){setText($('#isoLabel'),'FORMAL ISO 9223');setStatus('L3正式ISO输入门控通过：SO₂直接Pd和Cl⁻湿烛Sd均提供ISO 9225方法、至少360天统计期间及原始报告编号；仍需核对计算域与数据质量。');return}
+  if(!applied&&(manualPd(form)!==null||form.isoSd!==null||form.so2EvidenceRef||form.sdEvidenceRef)){setText($('#isoLabel'),'INPUTS NOT APPLIED');$('#v331ScreenResult')?.remove();setStatus('补齐输入已修改；点击“计算”后保存输入快照并重新计算。');return}
   if([pd,cl,t,rh].every(Number.isFinite)){
     const penetration=doseResponse(material,pd,cl,rh,t),rate=toTable2CorrosionRate(material,penetration),cls=corrosionClass(material,rate);setText($('#isoClass'),cls+'*');setText($('#isoLabel'),'ENGINEERING SCREENING');
     let box=$('#v331ScreenResult');if(!box&&$('#riskMetrics')){box=document.createElement('div');box.id='v331ScreenResult';box.className='stat-card v331-screen-card';$('#riskMetrics').prepend(box)}
     if(box){const html=`<span>工程Screening腐蚀率</span><b>${rate.toFixed(2)}</b><em>${material==='aluminium'?'g/(m²·a)':'μm/a'} · ${cls}*</em><div class="risk-med">非正式ISO</div>`;if(box.innerHTML!==html)box.innerHTML=html}
-    setStatus(`L2工程腐蚀Screening可用：Pd=${pd.toFixed(2)}，工程Cl⁻=${cl.toFixed(3)}。${cls}*仅作相对筛查，不能替代ISO 9225湿烛Sd。`);return
+    const missing=[];if(!readiness.so2EvidenceReady)missing.push('SO₂直接Pd实测证据');if(!readiness.sdEvidenceReady)missing.push('Cl⁻湿烛Sd实测证据');
+    setStatus(`L2工程腐蚀Screening可用：Pd=${pd.toFixed(2)}，工程Cl⁻=${cl.toFixed(3)}。当前结果仅为相对筛查；L3尚未开放：${missing.join('、')}。`);return
   }
-  $('#v331ScreenResult')?.remove();setText($('#isoClass'),'L1');setText($('#isoLabel'),'ENVIRONMENT SCREENING');setStatus('L1环境Screening可用。若CAMS SO₂缺失，请输入SO₂ Pc（推荐）或Pd，即可升级L2工程腐蚀Screening。')
+  $('#v331ScreenResult')?.remove();setText($('#isoClass'),'L1');setText($('#isoLabel'),'ENVIRONMENT SCREENING');setStatus('L1环境Screening可用。可补充SO₂ Pc/Pd进行L2工程腐蚀筛查；正式L3需SO₂直接Pd和Cl⁻湿烛Sd的ISO 9225实测证据。')
+}
 }
 
 function refresh(){patchVersion();injectCard();bindCard();updateLevelDisplay()}

@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<meta name="description" content="全球海洋大气腐蚀环境评估平台 V3.2.8 · 数据质量、完整时序统计与地图选点"/>
-<title>全球海洋大气腐蚀环境评估平台 V3.2.8</title>
+<meta name="description" content="全球海洋大气腐蚀环境评估平台 V1.0.0 · 数据质量、完整时序统计与地图选点"/>
+<title>全球海洋大气腐蚀环境评估平台 V1.0.0</title>
 <link rel="preconnect" href="https://unpkg.com">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
-<link rel="stylesheet" href="./styles.css?v=3.2.8"/>
+<link rel="stylesheet" href="./styles.css?v=1.0.0"/>
 <style>
 .loader-card-wide{width:min(620px,calc(100vw - 32px));padding:22px 24px}.loader-head{display:flex;gap:14px;align-items:flex-start}.loader-head h3{margin:0 0 4px}.loader-head p{margin:0}.load-meta{display:flex;justify-content:space-between;gap:12px;margin:16px 0 8px;padding:9px 11px;background:#f7fafc;border:1px solid var(--line);font-size:12px;color:var(--muted)}.load-meta b{color:var(--blue);font-size:13px}.load-stages{margin-top:14px;border:1px solid var(--line)}.load-stage{display:grid;grid-template-columns:36px 1fr auto;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid #edf1f5;background:#fff}.load-stage:last-child{border-bottom:0}.load-num{font-size:10px;font-weight:800;color:#91a0b4}.load-stage strong{display:block;font-size:12px;color:#29425f}.load-stage small{display:block;margin-top:2px;color:#8390a1;font-size:10px}.load-stage em{font-style:normal;font-size:10px;font-weight:800;padding:3px 6px;border:1px solid #d7e0e9;color:#7c8998;background:#f8fafc}.load-stage[data-status="active"]{background:#f1f7fd}.load-stage[data-status="active"] .load-num,.load-stage[data-status="active"] strong{color:var(--blue)}.load-stage[data-status="active"] em{color:#15528d;border-color:#b8d1e8;background:#eff6fc}.load-stage[data-status="done"] em{color:#176c4f;border-color:#a8d9c7;background:#eff9f5}.load-stage[data-status="warn"] em{color:#9a5c0b;border-color:#e6c996;background:#fff7e9}.load-stage[data-status="error"] em{color:#a32323;border-color:#e4b6b6;background:#fff2f2}.load-foot{margin-top:13px}.load-foot>span{font-size:10px;color:#7f8b9a;line-height:1.5}.loading-overlay .progress i#progressBar{animation:none!important;transition:width .35s ease}.home-load-note{font-size:11px;color:#5d6d80;margin-top:6px}.home-load-note b{color:var(--blue)}@media(max-width:640px){.loader-card-wide{padding:18px}.load-meta{flex-direction:column;gap:4px}.load-stage{grid-template-columns:30px 1fr auto}}
 </style>
@@ -15,7 +15,7 @@
 <body>
 <div id="app">
 <header class="topbar">
-  <div class="brand"><div class="brand-mark">GE</div><div><div class="brand-title">全球海洋大气腐蚀环境评估平台 V3.2.8</div><div class="brand-sub">Real Data · Dynamic Fetch · Multi-Zone · Benchmark</div></div></div>
+  <div class="brand"><div class="brand-mark">GE</div><div><div class="brand-title">全球海洋大气腐蚀环境评估平台 V1.0.0</div><div class="brand-sub">Real Data · Dynamic Fetch · Multi-Zone · Benchmark</div></div></div>
   <button id="mobileMenuBtn" class="secondary mobile-menu-trigger" type="button" aria-expanded="false" aria-controls="mobileMenu">页面</button><div class="top-project"><span class="muted">当前项目</span><strong id="projectNameTop">沿海环境评估项目</strong></div>
   <nav class="topnav"><button data-page="overview" class="active">项目总览</button><button data-page="data">真实数据</button><button data-page="model">物理模型</button><button data-page="validation">模型验证</button><button data-page="design">设计建议</button></nav>
   <div class="top-status"><span id="sourceDot" class="dot warn"></span><span id="sourceText">检查数据源…</span><button id="adminTop" class="ghost">管理员</button></div>
@@ -59,7 +59,7 @@
   <div><span>设计寿命</span><select id="designLife"><option>20</option><option selected>25</option><option>30</option></select><em>年</em></div>
   <div class="action-cell"><button id="runBtn" class="primary">自动获取真实数据并计算</button></div>
 </section>
-<section id="globalNotice" class="notice info">V3.2.8：选址后点击计算。结果分别展示数据质量、工程估算和实测验证证据；Direct不可达时明确显示替代来源。</section>
+<section id="globalNotice" class="notice info">V1.0.0：选址后点击计算。结果分别展示数据质量、工程估算和实测验证证据；Direct不可达时明确显示替代来源。</section>
 <section id="taskPanel" class="panel task-panel hidden" aria-label="计算任务">
  <div class="panel-head"><div><h2>计算任务</h2><p id="taskSnapshot"></p></div><div class="task-actions"><button id="retryRun" type="button" class="secondary">继续 / 重试失败年度</button><button id="refreshRun" type="button" class="secondary">重新获取环境数据</button></div></div>
  <ol id="yearStatus" class="year-status"></ol><p id="taskMessage" role="status" aria-live="polite"></p>
@@ -121,5 +121,5 @@
 <div id="drawer" class="drawer"><button id="drawerClose" class="drawer-close">×</button><div id="drawerBody"></div></div><div id="toast" class="toast hidden"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
-<script type="module" src="./app-browser.js?v=3.2.8"></script>
+<script type="module" src="./app-browser.js?v=1.0.0"></script>
 </body></html>

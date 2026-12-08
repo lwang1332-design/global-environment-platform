@@ -1,10 +1,11 @@
+import './v331-ui-runtime.js';
 import {initReferenceComparison} from './reference-comparison.js';
-import {computeModel,DEFAULTS,validateParameters} from './model-v328.js';
-import {RunCoordinator,DataCache} from './run-controller.js';
-import {fetchDirectHealth} from './sources-v328.js';
+import {computeModel,DEFAULTS,validateParameters} from './model-v330.js';
+import {RunCoordinator,DataCache} from './run-controller-v332.js';
+import {fetchDirectHealth} from './sources-v330.js';
 import {number} from './data-quality.js';
 import {CALIBRATION_META,buildCalibration,validationMetrics} from './calibration-v328.js';
-import {renderQuality,renderServices,openTrace as showTrace,renderCalibration,escapeHtml as esc,format} from './review-ui.js';
+import {renderQuality,renderServices,openTrace as showTrace,renderCalibration,escapeHtml as esc,format} from './review-ui-v330.js';
 import {initPlaceSearch} from './place-search.js?v=3.2.6';
 const BENCHMARK_POINTS=[
 ['巴西1',-23.8,-46.0,98.7],['巴西2',-22.9,-43.8,73.1],['巴西3',-23.0,-43.2,127.1],['沙特1',26.1,50.0,40.2],['沙特2',27.2,49.3,39.0],['沙特3',28.9,47.9,33.7],['沙特4',16.7,42.1,127.1],['沙特5',21.1,39.2,99.3],['沙特6',24.0,38.1,124.3],['沙特7',29.4,34.9,72.9],['沙特8',21.3,39.2,78.5],['印度1',12.3,79.5,51.3],['印度2',10.7,79.8,28.9],['印度3',12.4,75.0,108.4],['印度4',21.1,73.2,27.3],['印度5',14.5,80.2,111.5],['越南1',10.5,107.2,27.5],['越南2',10.9,106.6,46.4],['越南3',12.2,109.2,41.0],['越南4',16.0,108.2,63.7],['越南5',17.4,106.6,72.4],['越南6',19.7,105.6,39.5],['越南7',20.8,106.1,46.6],['越南8',20.7,106.7,47.3],['泰国1',13.6,100.6,40.1],['泰国2',7.8,98.3,30.9]
@@ -89,7 +90,7 @@ function renderSources(){renderServices(state.health,state.result)}
 function yearsForRun(){if($('#mode').value!=='historical')return[];const end=Number($('#year').value),n=Number($('#period').value);return Array.from({length:n},(_,i)=>end-n+1+i)}
 
 const sharedCache=new DataCache();
-const resolveGis=async(...args)=>(await import('./gis-browser-v328.js')).resolveGis(...args);
+const resolveGis=async(...args)=>(await import('./gis-browser-v330.js')).resolveGis(...args);
 const coordinator=new RunCoordinator({resolveGis,cache:sharedCache});
 const benchmarkCoordinator=new RunCoordinator({resolveGis,cache:sharedCache});
 const referenceCoordinator=new RunCoordinator({resolveGis,cache:sharedCache});
