@@ -239,3 +239,36 @@ test('ISO 9223 Annex A estimation uncertainty is reported as asymmetric model un
   assert.equal(aluminium.lower,50);
   assert.equal(aluminium.upper,200);
 });
+
+test('ISO 9223 Table 2 corrosion category boundaries are exact for all four reference metals',()=>{
+  const cases={
+    carbon_steel:[[1.3,'C1'],[1.300001,'C2'],[25,'C2'],[25.000001,'C3'],[50,'C3'],[50.000001,'C4'],[80,'C4'],[80.000001,'C5'],[200,'C5'],[200.000001,'CX']],
+    zinc:[[.1,'C1'],[.100001,'C2'],[.7,'C2'],[.700001,'C3'],[2.1,'C3'],[2.100001,'C4'],[4.2,'C4'],[4.200001,'C5'],[8.4,'C5'],[8.400001,'CX']],
+    copper:[[.1,'C1'],[.100001,'C2'],[.6,'C2'],[.600001,'C3'],[1.3,'C3'],[1.300001,'C4'],[2.8,'C4'],[2.800001,'C5'],[5.6,'C5'],[5.600001,'CX']],
+    aluminium:[[.6,'C2'],[.600001,'C3'],[2,'C3'],[2.000001,'C4'],[5,'C4'],[5.000001,'C5'],[10,'C5'],[10.000001,'CX']]
+  };
+  for(const [material,points] of Object.entries(cases))for(const [rate,expected] of points)assert.equal(corrosionClass(material,rate),expected,material+' @ '+rate);
+});
+
+test('ISO 9223 Table 3 dose-response domain accepts inclusive limits and rejects each out-of-range axis',()=>{
+  assert.equal(doseResponseDomainStatus({t:-17.1,rh:34,pd:.7,sd:.4}).within,true);
+  assert.equal(doseResponseDomainStatus({t:28.7,rh:93,pd:150.4,sd:760.5}).within,true);
+  for(const input of [
+    {t:-17.1001,rh:50,pd:5,sd:30},
+    {t:28.7001,rh:50,pd:5,sd:30},
+    {t:10,rh:33.999,pd:5,sd:30},
+    {t:10,rh:93.001,pd:5,sd:30},
+    {t:10,rh:50,pd:.6999,sd:30},
+    {t:10,rh:50,pd:150.4001,sd:30},
+    {t:10,rh:50,pd:5,sd:.3999},
+    {t:10,rh:50,pd:5,sd:760.5001}
+  ])assert.equal(doseResponseDomainStatus(input).within,false,JSON.stringify(input));
+});
+
+test('ISO 9224 B1/B2 time exponents match the four reference metals',()=>{
+  const exponents={carbon_steel:[.523,.575],zinc:[.813,.873],copper:[.667,.726],aluminium:[.728,.807]};
+  for(const [material,[b1,b2]] of Object.entries(exponents)){
+    assert.ok(Math.abs(iso9224Attack(1,material,20,'B1')-20**b1)<1e-12,material+' B1');
+    assert.ok(Math.abs(iso9224Attack(1,material,20,'B2')-20**b2)<1e-12,material+' B2');
+  }
+});

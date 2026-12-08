@@ -101,5 +101,14 @@
     "externalIndependentReview": "pending",
     "reviewReport": "V1.0-SIX-ROUND-REVIEW.md",
     "conclusion": "code-level standards and dimensional checks passed; data-source, particle-physics, surface-state and production integration require field/endpoint validation"
-  }
+  },
+  "automatedScientificRegressionTests": 19,
+  "latestTestCoverage": [
+    "ISO 9223 Table 2 metal category boundaries",
+    "ISO 9223 Table 3 inclusive domain bounds",
+    "ISO 9224 B1/B2 exponents for four reference metals",
+    "ISO 9225 Pc/Pd evidence gating",
+    "surface chloride initial state",
+    "CAMS monthly original-sample coverage"
+  ]
 }
