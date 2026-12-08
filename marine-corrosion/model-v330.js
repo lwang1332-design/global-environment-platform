@@ -136,7 +136,7 @@ export const ENGINEERING_MODEL_REGISTER=Object.freeze([
   {id:'EM-09',name:'表面温度估算',equation:'Ts=Tair+0.0018·SW-(1-Cloud/100)·1.7/(1+0.28·u)',fixedParameters:[{key:'solarCoefficient',value:0.0018,unit:'K·m²/W'},{key:'radiativeCoefficient',value:1.7,unit:'K'},{key:'windCoefficient',value:0.28,unit:'s/m'}],sourceType:'ENGINEERING_ASSUMPTION',sourceBasis:'简化表面能量平衡代理关系；未替代部件热惯性、导热和辐射边界计算',applicability:'仅用于凝露/湿润Screening；不作为真实部件表面温度',calibrationStatus:'NOT_INDEPENDENTLY_CALIBRATED',uncertainty:'未量化'},
   {id:'EM-10',name:'雾、潮解与Salt-Wet判据',equation:'Fog: RH≥97%, T-Td≤0.6 K, u<12 m/s；Deliquescence: SurfaceCl>20 mg/m²且RH>75%',fixedParameters:[{key:'fogRhThreshold',value:97,unit:'%'},{key:'fogDewPointMargin',value:0.6,unit:'K'},{key:'deliquescenceInventoryThreshold',value:20,unit:'mg/m²'},{key:'deliquescenceRhThreshold',value:75,unit:'%'}],sourceType:'ENGINEERING_HEURISTIC',sourceBasis:'平台诊断阈值；需与现场凝露/盐湿传感器数据对比',applicability:'作为设备表面风险筛查，不等同ISO TOW定义',calibrationStatus:'NOT_INDEPENDENTLY_CALIBRATED',uncertainty:'未量化'},
   {id:'EM-11',name:'海盐质量到Cl⁻沉降比例',equation:'JCl=Jsalt·fCl',parameterRefs:[['chlorideFraction','—']],sourceType:'ENGINEERING_ASSUMPTION',sourceBasis:'平台海盐化学组成简化比例；实际受海域、粒径及气象影响',applicability:'仅为工程Cl⁻沉降估算，不等同ISO 9225湿烛Sd',calibrationStatus:'NOT_INDEPENDENTLY_CALIBRATED',uncertainty:'未量化'},
-  {id:'EM-12',name:'SO₂浓度到沉降率近似换算',equation:'Pd≈0.8·Pc',parameterRefs:[['isoSo2ConcentrationFactor','—'],['so2DepVelocity','m/s']],sourceType:'STANDARD_APPROXIMATION',sourceBasis:'ISO 9223给出的近似等效关系；Pc/Pd均须按年平均口径，CAMS不是现场实测',applicability:'可用于模型输入估算与L2筛查；L3正式等级必须使用可追溯直接Pd实测证据',calibrationStatus:'DOCUMENTED_APPROXIMATION_NOT_SITE_VALIDATED',uncertainty:'沉降速度随场址和气象变化，未量化'},
+  {id:'EM-12',name:'SO₂浓度到沉降率近似换算',equation:'Pd≈0.8·Pc',parameterRefs:[['isoSo2ConcentrationFactor','—'],['so2DepVelocity','m/s']],sourceType:'STANDARD_APPROXIMATION',sourceBasis:'ISO 9223给出的近似等效关系；Pc/Pd均须按年平均口径，CAMS不是现场实测',applicability:'ISO 9225年平均Pc/Pd均可用于L3；Pc按Pd=0.8Pc换算，CAMS估算仅用于L2',calibrationStatus:'DOCUMENTED_APPROXIMATION_NOT_SITE_VALIDATED',uncertainty:'沉降速度随场址和气象变化，未量化'},
   {id:'EM-13',name:'风速高度剖面',equation:'α=clamp(ln(U100/U10)/ln(10),0.03,0.5)；Uz=max(0.1,U10·(z/10)^α)',sourceType:'EMPIRICAL_PROFILE',sourceBasis:'双高度风速幂律剖面；未考虑粗糙度分区和大气稳定度',applicability:'仅在U10与U100成对有效时进行高度换算；否则退回U10并标记来源限制',calibrationStatus:'NOT_INDEPENDENTLY_CALIBRATED',uncertainty:'未量化'},
   {id:'EM-14',name:'表面Cl⁻初始库存',equation:'SurfaceCl(t0)=用户输入值；未输入时采用0值工程假设',parameterRefs:[['initialSurfaceClMgM2','mg/m²']],sourceType:'INITIAL_STATE_ASSUMPTION',sourceBasis:'初始条件由用户输入或0值假设决定，不是模型推导或现场实测',applicability:'库存累计结果对初始状态敏感；无实测输入时必须保留0值假设标识',calibrationStatus:'USER_INPUT_OR_ZERO_ASSUMPTION',uncertainty:'未量化'},
   {id:'EM-15',name:'表面Cl⁻库存动态平衡',equation:'S(t+Δt)=max[0,S(t)+JCl·Δt/24−W·S(t)−R·S(t)]',sourceType:'ENGINEERING_STATE_MODEL',sourceBasis:'平台状态累计模型；JCl为工程Cl⁻沉降，W为雨洗分数，R为再悬浮分数',applicability:'只在时间轴连续且初始库存已声明时具有连续状态意义；缺测/断档后库存置为未知',calibrationStatus:'NOT_INDEPENDENTLY_CALIBRATED',uncertainty:'初始状态、沉降和清除项误差未量化'},
@@ -177,14 +177,17 @@ export function validateParameters(cfg={},overrides={}){
 }
 
 export function iso9225EvidenceStatus(overrides={}){
-  const ready=(evidence,methods)=>{
-    if(!evidence||evidence.verified!==true||!String(evidence.recordId||'').trim()||!methods.includes(evidence.method))return false;
+  const periodReady=evidence=>{
+    if(!evidence||evidence.verified!==true||!String(evidence.recordId||'').trim())return false;
     const start=Date.parse(evidence.periodStart||''),end=Date.parse(evidence.periodEnd||'');
-    return Number.isFinite(start)&&Number.isFinite(end)&&end>start&&(end-start)/86400000>=360;
+    return Number.isFinite(start)&&Number.isFinite(end)&&end>start&&(end-start)/86400000>=365;
   };
-  const so2PdReady=ready(overrides.so2DepEvidence,['ISO9225_PD']);
-  const chlorideSdReady=ready(overrides.isoChlorideEvidence,['ISO9225_WET_CANDLE']);
-  return {ready:so2PdReady&&chlorideSdReady,so2PdReady,chlorideSdReady,requirements:{so2:'ISO 9225 direct Pd measurement; >=360 days; record ID; verified',chloride:'ISO 9225 wet-candle Sd measurement; >=360 days; record ID; verified'}};
+  const so2=overrides.so2DepEvidence||{};
+  const so2MethodReady=(so2.method==='ISO9225_PD'&&so2.inputMode==='pd'&&Number(so2.conversionFactor)===1)
+    ||(so2.method==='ISO9225_PC'&&so2.inputMode==='pc'&&Math.abs(Number(so2.conversionFactor)-0.8)<1e-12);
+  const so2PdReady=periodReady(so2)&&so2MethodReady;
+  const chlorideSdReady=periodReady(overrides.isoChlorideEvidence)&&overrides.isoChlorideEvidence.method==='ISO9225_WET_CANDLE';
+  return {ready:so2PdReady&&chlorideSdReady,so2PdReady,chlorideSdReady,requirements:{so2:'ISO 9225 annual-average Pc or Pd; >=365 days; record ID; verified; Pc is converted with Pd=0.8Pc',chloride:'ISO 9225 wet-candle Sd annual average; >=365 days; record ID; verified'}};
 }
 
 function periodSummary(rows,cfg,expectedHours,formalEvidenceReady=false){
@@ -291,7 +294,7 @@ export function computeModel({weather,cams,ocean,gis,cfg={},overrides={},calibra
   s.corrosionClass=corrosionClass(s.material,s.firstYearCorrosion);s.isoCorrosionClass=s.corrosionClass;s.screeningCorrosionClass=corrosionClass(s.material,s.screeningFirstYearCorrosion);s.iso9224Forecast=iso9224Forecast(s.isoFirstYearCorrosion,s.material,s.designLife);s.isoStandardUncertainty=iso9223Uncertainty(s.material,s.isoFirstYearCorrosion);
   if(!allYears){s.climateMeanCorrosion=null;s.isoTowClass='—'}else s.isoTowClass=isoTowClass(s.annualTowHours);
   s.periodLabel=historical?requestedYears.join(' / ')+' 年（UTC）':out[0].time+' 至 '+out.at(-1).time+'（UTC窗口）';
-  s.isoEvidenceStatus=isoEvidence;s.corrosionBasis=historical?'正式ISO 9223结果要求SO₂直接Pd与Cl⁻湿烛Sd均具备ISO 9225实测证据（各不少于360天）、记录编号及核验声明，并且输入位于Table 3剂量—响应区间；其他输入仅作Screening':'Current窗口不输出年度ISO腐蚀率';
+  s.isoEvidenceStatus=isoEvidence;s.corrosionBasis=historical?'正式ISO 9223结果要求SO₂ ISO 9225年平均Pc或Pd与Cl⁻湿烛Sd均具备实测证据（各不少于365天）、记录编号及核验声明；Pc按Pd=0.8Pc换算，且输入位于Table 3剂量—响应区间；CAMS估算仅作Screening':'Current窗口不输出年度ISO腐蚀率';
   s.initialSurfaceClMgM2=initialSurfaceCl;s.stateContinuity={continuous:stateContinuity,segments,initialSurfaceCl,initializationBasis:number(P.initialSurfaceClMgM2)!==null?'USER_OVERRIDE':'ZERO_ASSUMPTION',rule:'周期起点采用人工输入初始库存；未输入时按0进行工程假设（非现场实测）。连续时间轴不重置；缺测或时间断档后库存未知。'};
   const camsHours=out.filter(x=>x.valid&&x.camsBinCount===3).reduce((a,x)=>a+x.dt,0),partialHours=out.filter(x=>x.valid&&x.camsBinCount>0&&x.camsBinCount<3).reduce((a,x)=>a+x.dt,0);
   s.seaSaltSource=camsHours===s.hours?'CAMS_RH80_TO_DRY+EST_SPRAY':camsHours+partialHours>0?'CAMS_PARTIAL+PROXY_FILL+EST_SPRAY':'EST_PROXY+EST_SPRAY';s.camsHours=camsHours;s.partialCamsHours=partialHours;s.proxySaltHours=s.hours-camsHours;
@@ -308,7 +311,7 @@ export function computeModel({weather,cams,ocean,gis,cfg={},overrides={},calibra
   ];
   for(const [key,label,unit,source] of derivedQuality){const values=out.map(r=>r[key]??null),flags=out.map(r=>!r.valid?'MISSING':key==='isoClDep'?(number(overrides.isoChlorideDep)!==null?'OVERRIDE':Number.isFinite(r.isoClDep)?'CALC':'MISSING'):key==='isoSo2Dep'?(number(overrides.so2Dep)!==null?'OVERRIDE':Number.isFinite(r.isoSo2Dep)?'CALC':'MISSING'):'EST');const q=fieldQuality(values,flags,{key,label,unit,source});q.sourceCoveragePercent=100*values.filter(Number.isFinite).length/Math.max(1,values.length);q.originalMissingPercent=100-q.sourceCoveragePercent;quality.push(q)}
 
-  const reasons=[];if(s.coveragePercent<95)reasons.push('关键气象有效覆盖率低于95%');if(!allYears&&historical)reasons.push('所选年度未全部满足有效数据要求');if(s.proxySaltHours>0)reasons.push('CAMS缺失粒径以Proxy逐Bin补齐；未把缺测当零');if(!out.some(r=>Number.isFinite(r.isoSo2Dep)))reasons.push('SO₂缺失：已取消Pd=1固定Fallback，ISO腐蚀率不输出');if(!out.some(r=>Number.isFinite(r.isoClDep)))reasons.push('ISO 9225湿烛等效Sd未验证：工程Cl⁻仅用于screening');if(!isoEvidence.so2PdReady)reasons.push('缺少SO₂直接Pd的ISO 9225实测证据（不少于360天及报告编号）；Pc/CAMS换算仅作Screening');if(!isoEvidence.chlorideSdReady)reasons.push('缺少Cl⁻ ISO 9225湿烛Sd实测证据（不少于360天及报告编号）；工程Cl⁻仅作Screening');if(!s.isoDoseResponseDomain?.within)reasons.push('Pd/Sd/T/RH超出ISO 9223 Table 3剂量—响应函数推导区间；不输出区间内ISO估算');if(out.some(r=>r.valid&&!Number.isFinite(r.p)))reasons.push('气压缺失时不再使用1013.25 hPa代算SO₂体积浓度；Pd可能保持缺失');if(out.some(r=>r.valid&&!r.wetDepAvailable&&r.rain>0))reasons.push('Wet deposition参数未完成校准：降雨湿沉降未并入总沉降，不再使用量纲不闭合旧公式');if(!stateContinuity)reasons.push('缺测/断档使表面盐库存连续性中断');if(gis?.provenance?.source?.includes('Natural Earth'))reasons.push('GIS仍为浏览器Fallback；复杂河口/港池需GSHHG Direct复核');reasons.push('V1.0默认禁用历史高度经验校准与腐蚀残差校准，必须使用同期独立数据重新验证');
+  const reasons=[];if(s.coveragePercent<95)reasons.push('关键气象有效覆盖率低于95%');if(!allYears&&historical)reasons.push('所选年度未全部满足有效数据要求');if(s.proxySaltHours>0)reasons.push('CAMS缺失粒径以Proxy逐Bin补齐；未把缺测当零');if(!out.some(r=>Number.isFinite(r.isoSo2Dep)))reasons.push('SO₂缺失：已取消Pd=1固定Fallback，ISO腐蚀率不输出');if(!out.some(r=>Number.isFinite(r.isoClDep)))reasons.push('ISO 9225湿烛等效Sd未验证：工程Cl⁻仅用于screening');if(!isoEvidence.so2PdReady)reasons.push('缺少SO₂ ISO 9225年平均Pc/Pd实测证据（不少于365天及报告编号）；CAMS估算仅作Screening');if(!isoEvidence.chlorideSdReady)reasons.push('缺少Cl⁻ ISO 9225湿烛Sd实测证据（不少于360天及报告编号）；工程Cl⁻仅作Screening');if(!s.isoDoseResponseDomain?.within)reasons.push('Pd/Sd/T/RH超出ISO 9223 Table 3剂量—响应函数推导区间；不输出区间内ISO估算');if(out.some(r=>r.valid&&!Number.isFinite(r.p)))reasons.push('气压缺失时不再使用1013.25 hPa代算SO₂体积浓度；Pd可能保持缺失');if(out.some(r=>r.valid&&!r.wetDepAvailable&&r.rain>0))reasons.push('Wet deposition参数未完成校准：降雨湿沉降未并入总沉降，不再使用量纲不闭合旧公式');if(!stateContinuity)reasons.push('缺测/断档使表面盐库存连续性中断');if(gis?.provenance?.source?.includes('Natural Earth'))reasons.push('GIS仍为浏览器Fallback；复杂河口/港池需GSHHG Direct复核');reasons.push('V1.0默认禁用历史高度经验校准与腐蚀残差校准，必须使用同期独立数据重新验证');
   const inputGrade=s.coveragePercent<95?'D':quality.some(q=>q.estimated>0)||s.proxySaltHours>0?'C':quality.some(q=>q.interpolatedPercent>10)?'B':'A';
 
   return {summary:s,hourly:out,timeline:out.filter((_,i)=>i%Math.max(1,Math.ceil(out.length/1100))===0),annual,_annual:annual,quality,engineeringModelRegister:ENGINEERING_MODEL_REGISTER.map(item=>({...item,parameters:(item.parameterRefs||[]).map(([key,unit])=>({key,unit,value:P[key]??null}))})),

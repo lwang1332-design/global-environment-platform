@@ -29,8 +29,8 @@ export function normalizeV331Inputs(raw={}){
 export function measurementEvidenceReady(evidence,kind){
   if(!evidence||evidence.verified!==true||!String(evidence.recordId||'').trim())return false;
   const days=evidenceDays(evidence.periodStart,evidence.periodEnd);
-  if(days===null||days<360)return false;
-  if(kind==='so2')return evidence.method==='ISO9225_PD';
+  if(days===null||days<365)return false;
+  if(kind==='so2')return ['ISO9225_PC','ISO9225_PD'].includes(evidence.method);
   if(kind==='chloride')return evidence.method==='ISO9225_WET_CANDLE';
   return false;
 }
@@ -50,14 +50,14 @@ export function validateV331Inputs(raw={}){
     const expected=x.so2Mode==='pc'?'ISO9225_PC':x.so2Mode==='pd'?'ISO9225_PD':'';
     if(x.so2EvidenceMethod!==expected)errors.push('SO₂证据方法必须与输入方式一致（Pc或Pd）');
     const days=evidenceDays(x.so2PeriodStart,x.so2PeriodEnd);
-    if(days===null||days<360)errors.push('SO₂实测统计期间应覆盖至少360天');
+    if(days===null||days<365)errors.push('SO₂实测统计期间应覆盖至少360天');
     if(!x.so2EvidenceRef.trim())errors.push('请填写SO₂原始检测报告编号或数据记录ID');
     if(!x.so2EvidenceVerified)errors.push('请确认已核对SO₂原始检测报告及单位');
   }
   if(sdEvidenceEntered){
     const days=evidenceDays(x.sdPeriodStart,x.sdPeriodEnd);
     if(!['ISO9225_WET_CANDLE','OTHER_DOCUMENTED'].includes(x.sdEvidenceMethod))errors.push('请选择Cl⁻检测方法');
-    if(days===null||days<360)errors.push('Cl⁻实测统计期间应覆盖至少360天');
+    if(days===null||days<365)errors.push('Cl⁻实测统计期间应覆盖至少360天');
     if(!x.sdEvidenceRef.trim())errors.push('请填写Cl⁻原始检测报告编号或数据记录ID');
     if(!x.sdEvidenceVerified)errors.push('请确认已核对Cl⁻原始检测报告及单位');
   }
@@ -120,8 +120,8 @@ export function inputReadiness(raw={}){
   const manualPd=x.so2Mode==='pc'&&x.so2Pc!==null?x.so2Pc*(DEFAULTS.isoSo2ConcentrationFactor??0.8):x.so2Mode==='pd'?x.so2Pd:null;
   const so2Evidence={method:x.so2EvidenceMethod,periodStart:x.so2PeriodStart,periodEnd:x.so2PeriodEnd,recordId:x.so2EvidenceRef,verified:x.so2EvidenceVerified};
   const sdEvidence={method:x.sdEvidenceMethod,periodStart:x.sdPeriodStart,periodEnd:x.sdPeriodEnd,recordId:x.sdEvidenceRef,verified:x.sdEvidenceVerified};
-  const so2EvidenceReady=measurementEvidenceReady(so2Evidence,'so2'),sdEvidenceReady=measurementEvidenceReady(sdEvidence,'chloride');
-  return {environmentScreening:true,manualPd,corrosionScreeningManualReady:manualPd!==null,so2EvidenceReady,sdEvidenceReady,formalIsoManualReady:x.so2Mode==='pd'&&manualPd!==null&&x.isoSd!==null&&so2EvidenceReady&&sdEvidenceReady,formalIsoRequirement:'direct ISO 9225 Pd + ISO 9225 wet-candle Sd; each >=360 days',wetConfigured:x.wetEnabled&&x.wetRatePerMm!==null&&x.wetHeightM!==null,gisManual:x.gisEnabled};
+  const so2EvidenceReady=measurementEvidenceReady(so2Evidence,'so2')&&((x.so2Mode==='pd'&&x.so2EvidenceMethod==='ISO9225_PD')||(x.so2Mode==='pc'&&x.so2EvidenceMethod==='ISO9225_PC')),sdEvidenceReady=measurementEvidenceReady(sdEvidence,'chloride');
+  return {environmentScreening:true,manualPd,corrosionScreeningManualReady:manualPd!==null,so2EvidenceReady,sdEvidenceReady,formalIsoManualReady:['pd','pc'].includes(x.so2Mode)&&manualPd!==null&&x.isoSd!==null&&so2EvidenceReady&&sdEvidenceReady,formalIsoRequirement:'ISO 9225 annual-average Pc or Pd + ISO 9225 wet-candle Sd; each >=365 days; Pc converts with Pd=0.8Pc',wetConfigured:x.wetEnabled&&x.wetRatePerMm!==null&&x.wetHeightM!==null,gisManual:x.gisEnabled};
 }
 
 export function stableInputHash(raw={}){

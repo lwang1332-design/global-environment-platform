@@ -116,7 +116,7 @@ test('formal ISO 9223 requires traceable direct SO2 Pd and wet-candle chloride S
   assert.equal(validateV331Inputs(fullEvidenceInputs).valid,true);
   assert.equal(readiness.formalIsoManualReady,true);
   const status=iso9225EvidenceStatus({
-    so2DepEvidence:{method:'ISO9225_PD',periodStart:'2024-01-01',periodEnd:'2024-12-31',recordId:'SO2-REPORT-001',verified:true},
+    so2DepEvidence:{method:'ISO9225_PD',inputMode:'pd',conversionFactor:1,periodStart:'2024-01-01',periodEnd:'2024-12-31',recordId:'SO2-REPORT-001',verified:true},
     isoChlorideEvidence:{method:'ISO9225_WET_CANDLE',periodStart:'2024-01-01',periodEnd:'2024-12-31',recordId:'CL-REPORT-001',verified:true}
   });
   assert.equal(status.ready,true);
@@ -124,16 +124,19 @@ test('formal ISO 9223 requires traceable direct SO2 Pd and wet-candle chloride S
   assert.equal(status.chlorideSdReady,true);
 });
 
-test('Pc-to-Pd estimate and CAMS SO2 cannot qualify as formal ISO evidence',()=>{
+test('ISO 9225 measured Pc can qualify, but CAMS SO2 cannot qualify as formal ISO evidence',()=>{
   const pcInputs={...fullEvidenceInputs,so2Mode:'pc',so2Pc:12,so2Pd:null,so2EvidenceMethod:'ISO9225_PC'};
   assert.equal(validateV331Inputs(pcInputs).valid,true);
-  assert.equal(inputReadiness(pcInputs).formalIsoManualReady,false);
+  assert.equal(inputReadiness(pcInputs).formalIsoManualReady,true);
   const status=iso9225EvidenceStatus({
-    so2DepEvidence:{method:'ISO9225_PC',periodStart:'2024-01-01',periodEnd:'2024-12-31',recordId:'SO2-PC-001',verified:true},
+    so2DepEvidence:{method:'ISO9225_PC',inputMode:'pc',conversionFactor:0.8,periodStart:'2024-01-01',periodEnd:'2024-12-31',recordId:'SO2-PC-001',verified:true},
     isoChlorideEvidence:{method:'ISO9225_WET_CANDLE',periodStart:'2024-01-01',periodEnd:'2024-12-31',recordId:'CL-REPORT-001',verified:true}
   });
   assert.equal(status.ready,false);
-  assert.equal(status.so2PdReady,false);
+  assert.equal(status.so2PdReady,true);
+  const camsOnly=iso9225EvidenceStatus({so2DepEvidence:{method:'CAMS_MODEL',inputMode:'auto',conversionFactor:0.8,periodStart:'2024-01-01',periodEnd:'2024-12-31',recordId:'CAMS-001',verified:true},isoChlorideEvidence:{method:'ISO9225_WET_CANDLE',periodStart:'2024-01-01',periodEnd:'2024-12-31',recordId:'CL-REPORT-001',verified:true}});
+  assert.equal(camsOnly.ready,false);
+  assert.equal(camsOnly.so2PdReady,false);
 });
 
 test('formal ISO evidence fails when period, record ID or verification is incomplete',()=>{
@@ -164,7 +167,7 @@ test('full-year model keeps formal ISO result blocked until both measured eviden
   assert.ok(Number.isFinite(numericOnly.summary.screeningFirstYearCorrosion));
   const evidence={
     so2Dep:2.5,isoChlorideDep:45,
-    so2DepEvidence:{method:'ISO9225_PD',periodStart:'2024-01-01',periodEnd:'2024-12-31',recordId:'SO2-2024-001',verified:true},
+    so2DepEvidence:{method:'ISO9225_PD',inputMode:'pd',conversionFactor:1,periodStart:'2024-01-01',periodEnd:'2024-12-31',recordId:'SO2-2024-001',verified:true},
     isoChlorideEvidence:{method:'ISO9225_WET_CANDLE',periodStart:'2024-01-01',periodEnd:'2024-12-31',recordId:'CL-2024-001',verified:true}
   };
   const measured=computeModel({...base,overrides:evidence});

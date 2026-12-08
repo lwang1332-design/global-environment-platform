@@ -35,14 +35,14 @@
     "proxy": "continuous distance factor + single fetch factor",
     "localSpray": "independent 35um and 75um decay scales; calibration required",
     "wetDeposition": "dimensionally closed scavenging-column model; disabled until Lambda/H explicitly supplied",
-    "isoSo2": "CAMS Auto qSO2 -> Pc -> Pd≈0.8Pc is an estimate for L2 only; formal L3 requires direct ISO 9225 Pd evidence",
+    "isoSo2": "CAMS Auto qSO2 -> Pc -> Pd≈0.8Pc is an estimate for L2 only; ISO 9225 annual-average measured Pc or Pd with traceable evidence may qualify for L3",
     "isoChloride": "engineering JCl is separate from ISO 9225 wet-candle Sd; formal L3 requires traceable ISO 9225 wet-candle measurement",
     "oldCorrosionCalibration": "disabled; V1.0.0 independent recalibration required"
   },
   "calculabilityLevels": {
     "L1": "Environment Screening remains computable when SO2/Sd are unavailable",
     "L2": "Engineering Corrosion Screening when SO2 Pd is available from CAMS estimate or explicit Pc/Pd input; engineering Cl is allowed only when clearly labelled non-formal",
-    "L3": "Formal ISO 9223 requires direct ISO 9225 SO2 Pd and ISO 9225 wet-candle chloride Sd; each >=360 days with record ID and user verification; dose-response inputs must be within the model domain"
+    "L3": "Formal ISO 9223 requires ISO 9225 annual-average SO2 Pc or Pd and ISO 9225 wet-candle chloride Sd; each >=365 days with record ID and user verification; Pc is converted using Pd=0.8Pc; CAMS model estimates are not eligible for L3; dose-response inputs must be within the model domain"
   },
   "manualInputs": {
     "so2Pc": "ug/m3; manual override only when Auto unavailable or project measurement preferred",
@@ -72,7 +72,7 @@
       3,
       5
     ],
-    "formalIsoOutputRule": "Historical complete coverage + direct ISO 9225 Pd + ISO 9225 wet-candle Sd + >=360-day evidence periods + record IDs + verified declarations + dose-response domain check",
+    "formalIsoOutputRule": "Historical complete coverage + ISO 9225 annual-average SO2 Pc or Pd + ISO 9225 wet-candle Sd + >=365-day evidence periods + record IDs + verified declarations + dose-response domain check; Pc converts with Pd=0.8Pc",
     "screeningRule": "L1 always remains available; L2 may use engineering chloride only when explicitly labelled non-formal",
     "camsAdsPollingWindowSeconds": 300,
     "camsAdsJobResumeTtlHours": 24
@@ -89,5 +89,10 @@
     "vercelProjectLinkedToGithubRepo": false,
     "previewDeploymentAvailable": false,
     "productionDeploymentVerified": false
-  }
+  },
+  "formalIsoEvidencePolicy": "ISO 9225 measured annual-average SO2 Pc or Pd + ISO 9225 wet-candle chloride Sd; each >=365 days, traceable record IDs and user verification; Pc uses Pd=0.8Pc per ISO 9223",
+  "iso9223References": [
+    "ISO 9223:2012 Table 3 and Annex B: annual average Pc/Pd equivalence; Pd=0.8Pc",
+    "ISO 9225:2012: methods for measuring SO2 deposition and chloride deposition"
+  ]
 }

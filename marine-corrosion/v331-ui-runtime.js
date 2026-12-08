@@ -37,10 +37,10 @@ function ensureStyle(){
 }
 
 function cardHtml(x){return `<section id="v331InputPanel" class="panel v331-input-panel" aria-label="V1.0 数据补齐与ISO证据">
-<div class="v331-head"><div><h2>V1.0 数据补齐与ISO证据核验</h2><p>先完成L1环境筛查；SO₂与工程Cl⁻可用于L2相对筛查；正式L3仅接受SO₂直接Pd及Cl⁻湿烛Sd的ISO 9225实测证据。</p></div><span class="tag calc">SCIENCE GATE</span></div>
-<div class="v331-levels"><div id="v331L1" class="v331-level ready"><b>L1 环境Screening</b><small>气象 / 海盐 / Cl⁻ / 湿润 / GIS</small></div><div id="v331L2" class="v331-level warn"><b>L2 腐蚀Screening</b><small>SO₂ Pc/Pd + 工程Cl⁻，非正式ISO</small></div><div id="v331L3" class="v331-level"><b>L3 正式ISO 9223</b><small>直接Pd + 湿烛Sd实测证据</small></div></div>
+<div class="v331-head"><div><h2>V1.0 数据补齐与ISO证据核验</h2><p>先完成L1环境筛查；SO₂与工程Cl⁻可用于L2相对筛查；正式L3仅接受SO₂ ISO 9225年平均Pc/Pd及Cl⁻湿烛Sd的ISO 9225实测证据。</p></div><span class="tag calc">SCIENCE GATE</span></div>
+<div class="v331-levels"><div id="v331L1" class="v331-level ready"><b>L1 环境Screening</b><small>气象 / 海盐 / Cl⁻ / 湿润 / GIS</small></div><div id="v331L2" class="v331-level warn"><b>L2 腐蚀Screening</b><small>SO₂ Pc/Pd + 工程Cl⁻，非正式ISO</small></div><div id="v331L3" class="v331-level"><b>L3 正式ISO 9223</b><small>Pc/Pd年平均实测 + 湿烛Sd</small></div></div>
 <div class="v331-grid">
-<div class="v331-field v331-wide"><span>SO₂输入方式</span><select id="v331So2Mode"><option value="auto">自动：Historical=CAMS EAC4月平均；Current=CAMS Forecast</option><option value="pc">人工输入空气浓度 Pc（仅工程换算）</option><option value="pd">人工输入ISO Pd（正式L3候选）</option></select><em>Pc→Pd = 0.8×Pc仅作工程估算，不作为正式ISO实测Pd。</em></div>
+<div class="v331-field v331-wide"><span>SO₂输入方式</span><select id="v331So2Mode"><option value="auto">自动：Historical=CAMS EAC4月平均；Current=CAMS Forecast</option><option value="pc">人工输入空气浓度 Pc（仅工程换算）</option><option value="pd">人工输入ISO Pd（正式L3候选）</option></select><em>Pc→Pd = 0.8×Pc为ISO 9223近似换算；ISO 9225年平均Pc实测且有记录时可用于L3，CAMS估算仅用于L2。</em></div>
 <div id="v331PcField" class="v331-field"><label>SO₂ Pc</label><input id="v331So2Pc" type="number" min="0" max="2000" step="0.01" value="${x.so2Pc??''}" placeholder="例如 12.6"><em>μg/m³</em></div>
 <div id="v331PdField" class="v331-field"><label>SO₂ Pd</label><input id="v331So2Pd" type="number" min="0" max="1000" step="0.01" value="${x.so2Pd??''}" placeholder="直接沉降率"><em>mg/(m²·d)</em></div>
 <div class="v331-field"><label>Cl⁻湿烛等效Sd</label><input id="v331IsoSd" type="number" min="0" max="5000" step="0.01" value="${x.isoSd??''}" placeholder="无实测可留空"><em>mg/(m²·d)</em></div>
@@ -56,7 +56,7 @@ function cardHtml(x){return `<section id="v331InputPanel" class="panel v331-inpu
 <div class="v331-field"><label>Cl⁻统计结束日期</label><input id="v331SdPeriodEnd" type="date" value="${x.sdPeriodEnd}"></div>
 <div class="v331-field"><label>Cl⁻报告编号 / 数据ID</label><input id="v331SdEvidenceRef" type="text" value="${x.sdEvidenceRef}" placeholder="检测报告编号"></div>
 <label class="v331-check"><input id="v331SdEvidenceVerified" type="checkbox" ${x.sdEvidenceVerified?'checked':''}>已核对Cl⁻原始报告、湿烛方法及单位</label>
-<div class="v331-field v331-wide"><em>SO₂直接Pd和Cl⁻湿烛Sd的统计期间均须不少于360天，并填写报告编号。勾选仅表示用户已核对原始记录，不代表平台独立鉴定报告真伪。</em></div>
+<div class="v331-field v331-wide"><em>SO₂直接Pd和Cl⁻湿烛Sd的统计期间均须不少于365天，并填写报告编号。勾选仅表示用户已核对原始记录，不代表平台独立鉴定报告真伪。</em></div>
 </div></details>
 <details class="v331-advanced"><summary>高级输入：复杂海岸GIS / Wet deposition</summary><div class="v331-advanced-grid">
 <label class="v331-check"><input id="v331GisEnabled" type="checkbox" ${x.gisEnabled?'checked':''}>启用固定GIS人工覆盖（仅Screening）</label>
@@ -110,16 +110,16 @@ function updateLevelDisplay(){
   const form=readForm(),applied=stableInputHash(form)===localStorage.getItem(APPLIED_HASH_KEY),readiness=inputReadiness(form),pdDom=metricNumber('SO₂沉降'),cl=metricNumber('Cl⁻沉降率'),t=statNumber('#dataStats','周期平均气温'),rh=statNumber('#dataStats','周期平均湿度'),material=$('#material')?.value||'carbon_steel';
   const pd=Number.isFinite(pdDom)?pdDom:manualPd(form),formal=applied&&readiness.formalIsoManualReady?currentFormalClass():null;
   $('#v331L1')?.classList.add('ready');$('#v331L2')?.classList.toggle('ready',Number.isFinite(pd));$('#v331L2')?.classList.toggle('warn',!Number.isFinite(pd));$('#v331L3')?.classList.toggle('formal',!!formal);
-  if(formal){setText($('#isoLabel'),'FORMAL ISO 9223');setStatus('L3正式ISO输入门控通过：SO₂直接Pd和Cl⁻湿烛Sd均提供ISO 9225方法、至少360天统计期间及原始报告编号；仍需核对计算域与数据质量。');return}
+  if(formal){setText($('#isoLabel'),'FORMAL ISO 9223');setStatus('L3正式ISO输入门控通过：SO₂ ISO 9225年平均Pc/Pd和Cl⁻湿烛Sd均提供实测方法、至少365天统计期间及原始报告编号；仍需核对计算域与数据质量。');return}
   if(!applied&&(manualPd(form)!==null||form.isoSd!==null||form.so2EvidenceRef||form.sdEvidenceRef)){setText($('#isoLabel'),'INPUTS NOT APPLIED');$('#v331ScreenResult')?.remove();setStatus('补齐输入已修改；点击“计算”后保存输入快照并重新计算。');return}
   if([pd,cl,t,rh].every(Number.isFinite)){
     const penetration=doseResponse(material,pd,cl,rh,t),rate=toTable2CorrosionRate(material,penetration),cls=corrosionClass(material,rate);setText($('#isoClass'),cls+'*');setText($('#isoLabel'),'ENGINEERING SCREENING');
     let box=$('#v331ScreenResult');if(!box&&$('#riskMetrics')){box=document.createElement('div');box.id='v331ScreenResult';box.className='stat-card v331-screen-card';$('#riskMetrics').prepend(box)}
     if(box){const html=`<span>工程Screening腐蚀率</span><b>${rate.toFixed(2)}</b><em>${material==='aluminium'?'g/(m²·a)':'μm/a'} · ${cls}*</em><div class="risk-med">非正式ISO</div>`;if(box.innerHTML!==html)box.innerHTML=html}
-    const missing=[];if(!readiness.so2EvidenceReady)missing.push('SO₂直接Pd实测证据');if(!readiness.sdEvidenceReady)missing.push('Cl⁻湿烛Sd实测证据');
+    const missing=[];if(!readiness.so2EvidenceReady)missing.push('SO₂ ISO 9225 Pc/Pd年平均实测证据');if(!readiness.sdEvidenceReady)missing.push('Cl⁻湿烛Sd实测证据');
     setStatus(`L2工程腐蚀Screening可用：Pd=${pd.toFixed(2)}，工程Cl⁻=${cl.toFixed(3)}。当前结果仅为相对筛查；L3尚未开放：${missing.join('、')}。`);return
   }
-  $('#v331ScreenResult')?.remove();setText($('#isoClass'),'L1');setText($('#isoLabel'),'ENVIRONMENT SCREENING');setStatus('L1环境Screening可用。可补充SO₂ Pc/Pd进行L2工程腐蚀筛查；正式L3需SO₂直接Pd和Cl⁻湿烛Sd的ISO 9225实测证据。')
+  $('#v331ScreenResult')?.remove();setText($('#isoClass'),'L1');setText($('#isoLabel'),'ENVIRONMENT SCREENING');setStatus('L1环境Screening可用。可补充SO₂ Pc/Pd进行L2工程腐蚀筛查；正式L3需SO₂ ISO 9225年平均Pc/Pd和Cl⁻湿烛Sd实测证据。')
 }
 
 function refresh(){patchVersion();injectCard();bindCard();updateLevelDisplay()}
