@@ -34,7 +34,7 @@ export function mergeEnvironments(environments){
     const validSampleCount=perYear.reduce((s,x)=>s+x.validSampleCount,0),expectedSampleCount=perYear.reduce((s,x)=>s+x.expectedSampleCount,0),sourceSampleCount=perYear.reduce((s,x)=>s+x.sourceSampleCount,0);
     const hours=environments.reduce((s,e)=>s+(e.weather?.time?.length||0),0);
     const effectiveTimeCoveragePercent=hours?environments.reduce((s,e)=>s+(Number(e[key]?.fieldMeta?.so2?.effectiveTimeCoveragePercent)||0)*(e.weather?.time?.length||0),0)/hours:0;
-    meta.sourceTemporalResolution='monthly';meta.sourceSampleCount=sourceSampleCount;meta.validSampleCount;meta.expectedSampleCount;meta.sourceCoveragePercent=expectedSampleCount?100*validSampleCount/expectedSampleCount:0;meta.effectiveTimeCoveragePercent;meta.perYear=perYear;
+    meta.sourceTemporalResolution='monthly';meta.sourceSampleCount=sourceSampleCount;meta.validSampleCount=validSampleCount;meta.expectedSampleCount=expectedSampleCount;meta.sourceCoveragePercent=expectedSampleCount?100*validSampleCount/expectedSampleCount:0;meta.effectiveTimeCoveragePercent=effectiveTimeCoveragePercent;meta.perYear=perYear;
     meta.missingMonths=perYear.flatMap(x=>(x.missingMonths||[]).map(m=>/^\\d{4}-\\d{2}$/.test(String(m))?String(m):x.year?String(x.year)+'-'+String(m).slice(-2):String(m)));
    }else if(f==='so2'&&metas.length){
     meta.sourceSampleCount=metas.reduce((s,x)=>s+(Number(x.meta.sourceSampleCount)||0),0);meta.validSampleCount=metas.reduce((s,x)=>s+(Number(x.meta.validSampleCount)||0),0);meta.expectedSampleCount=metas.reduce((s,x)=>s+(Number(x.meta.expectedSampleCount)||0),0);meta.sourceCoveragePercent=meta.expectedSampleCount?100*meta.validSampleCount/meta.expectedSampleCount:0;
