@@ -10,7 +10,7 @@ V1.0.0本轮重点：
 - 16项工程模型参数台账与自动化科学回归测试。
 
 **入口文件：** `index.html` → `app-browser.js` → V1.0.0模型/数据/界面模块。  
-**实施状态：** 见 [V1.0实施状态](./V1.0-IMPLEMENTATION-STATUS.md) 与 [基线审查报告](./V1.0-AUDIT-BASELINE.md)。
+**实施状态：** 见 [V1.0实施状态](./V1.0-IMPLEMENTATION-STATUS.md)、[六轮分项科学复核](./V1.0-SIX-ROUND-REVIEW.md) 与 [基线审查报告](./V1.0-AUDIT-BASELINE.md)。
 
 ---
 

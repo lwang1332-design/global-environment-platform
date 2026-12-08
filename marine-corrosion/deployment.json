@@ -94,5 +94,12 @@
   "iso9223References": [
     "ISO 9223:2012 Table 3 and Annex B: annual average Pc/Pd equivalence; Pd=0.8Pc",
     "ISO 9225:2012: methods for measuring SO2 deposition and chloride deposition"
-  ]
+  ],
+  "internalReview": {
+    "type": "six-angle internal technical cross-review",
+    "status": "completed_with_conditions",
+    "externalIndependentReview": "pending",
+    "reviewReport": "V1.0-SIX-ROUND-REVIEW.md",
+    "conclusion": "code-level standards and dimensional checks passed; data-source, particle-physics, surface-state and production integration require field/endpoint validation"
+  }
 }
