@@ -1,6 +1,8 @@
 import importlib.util
 import pathlib
+import tempfile
 import unittest
+import zipfile
 from datetime import datetime, timezone
 
 MODULE=pathlib.Path(__file__).parents[1]/'direct-backend'/'api'/'so2.py'
@@ -65,6 +67,25 @@ class TestCamsSo2Requests(unittest.TestCase):
         })
         self.assertEqual(so2._find_cams_vars(ds),{'so2':'sulphur_dioxide','ss1':'aermr01','ss2':'aermr02','ss3':'aermr03'})
         with self.assertRaises(RuntimeError): so2._find_cams_vars(Dataset({'sulphur_dioxide':Var({})}))
+
+    def test_open_dataset_merges_all_netcdf_files_in_forecast_zip(self):
+        import numpy as np
+        import xarray as xr
+        with tempfile.TemporaryDirectory() as td:
+            one=pathlib.Path(td)/'so2.nc';two=pathlib.Path(td)/'sea_salt.nc';archive=pathlib.Path(td)/'cams.zip'
+            coords={'valid_time':[np.datetime64('2025-01-15T12:00:00')],'latitude':[10.5],'longitude':[106.5]}
+            xr.Dataset({'sulphur_dioxide':(('valid_time','latitude','longitude'),np.array([[[1e-9]]]),{'units':'kg kg**-1'})},coords=coords).to_netcdf(one)
+            xr.Dataset({
+                'aermr01':(('valid_time','latitude','longitude'),np.array([[[2e-9]]]),{'units':'kg kg**-1'}),
+                'aermr02':(('valid_time','latitude','longitude'),np.array([[[3e-9]]]),{'units':'kg kg**-1'}),
+                'aermr03':(('valid_time','latitude','longitude'),np.array([[[4e-9]]]),{'units':'kg kg**-1'}),
+            },coords=coords).to_netcdf(two)
+            with zipfile.ZipFile(archive,'w') as zf:
+                zf.write(one,arcname='so2.nc');zf.write(two,arcname='sea_salt.nc')
+            ds=so2._open_dataset(str(archive))
+            try:
+                self.assertEqual(set(so2._find_cams_vars(ds)),{'so2','ss1','ss2','ss3'})
+            finally: ds.close()
 
     def test_latest_cycle_has_eight_hour_safety_lag(self):
         now=datetime(2026,9,13,13,30,tzinfo=timezone.utc)

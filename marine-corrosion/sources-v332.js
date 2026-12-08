@@ -132,7 +132,7 @@ export function mergeAutoSo2(cams,auto){
   merged.flags=mergedFlags;merged.fieldMeta=mergedMeta;
   merged.provenance={...(base.provenance||{}),type:'MIXED',source:[base.provenance?.source,auto.provenance?.source].filter(Boolean).join(' + '),camsAuto:auto.provenance};
   merged.sourceByIndex={...(base.sourceByIndex||{})};
-  for(const field of fields)merged.sourceByIndex[field]=merged[field].map(v=>number(v)===null?'MISSING':auto.provenance?.source||'CAMS Auto');
+  for(const field of fields){const baseValues=Array.isArray(base[field])?base[field]:Array(n).fill(null);merged.sourceByIndex[field]=merged[field].map((v,i)=>number(v)===null?'MISSING':number(auto[field][i])!==null?(auto.provenance?.source||'CAMS Auto'):(base.sourceByIndex?.[field]?.[i]||base.provenance?.source||'Direct'))}
   merged.autoCams=auto.provenance;
   return merged;
 }
