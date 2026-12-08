@@ -127,7 +127,7 @@ test('formal ISO 9223 requires traceable SO2 Pc/Pd and wet-candle chloride Sd ev
 test('ISO 9225 measured Pc can qualify, but CAMS SO2 cannot qualify as formal ISO evidence',()=>{
   const pcInputs={...fullEvidenceInputs,so2Mode:'pc',so2Pc:12,so2Pd:null,so2EvidenceMethod:'ISO9225_PC'};
   const managed=deriveManagedOverrides(pcInputs,{});
-  assert.equal(managed.so2Dep,9.6);
+  assert.ok(Math.abs(managed.so2Dep-9.6)<1e-12);
   assert.equal(managed.so2DepEvidence.inputMode,'pc');
   assert.equal(managed.so2DepEvidence.conversionFactor,0.8);
   assert.equal(validateV331Inputs(pcInputs).valid,true);
