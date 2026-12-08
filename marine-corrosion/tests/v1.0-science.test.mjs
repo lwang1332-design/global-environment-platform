@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   MODEL_VERSION, DEFAULTS, validateParameters, computeModel,
   toTable2CorrosionRate, corrosionClass, chlorideClass,
-  doseResponseDomainStatus, iso9224Attack, iso9224Forecast,
+  doseResponseDomainStatus, iso9223Uncertainty, iso9224Attack, iso9224Forecast,
   settlingVelocity, particleReynolds, camsAmbientDiameter,
   proxyAmbientDiameter, windAtHeight
 } from '../model-v330.js';
