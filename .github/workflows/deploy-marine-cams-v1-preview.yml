@@ -39,6 +39,7 @@ jobs:
         working-directory: marine-corrosion/direct-backend
         shell: bash
         run: |
+          set -euo pipefail
           set +x
           npx --yes vercel@latest deploy --yes --scope "$TEAM_SLUG" --token "$VERCEL_TOKEN" --env CAMS_ADS_API_KEY="$CAMS_ADS_API_KEY" 2>&1 | tee /tmp/vercel-preview.log
           PREVIEW_URL=$(grep -Eo 'https://[A-Za-z0-9.-]+\.vercel\.app' /tmp/vercel-preview.log | tail -1)
@@ -56,11 +57,12 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import json, math, time
+          import json, math, time, os
           from urllib.error import HTTPError
           from urllib.parse import quote
           from urllib.request import Request, urlopen
 
+          PREVIEW_URL = os.environ["PREVIEW_URL"]
           BASE = PREVIEW_URL.rstrip("/") + "/api/so2"
 
           def request_json(method, url, payload=None, timeout=300):
