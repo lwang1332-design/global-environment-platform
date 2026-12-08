@@ -173,6 +173,8 @@ test('full-year model keeps formal ISO result blocked until both measured eviden
   assert.ok(Number.isFinite(measured.summary.isoFirstYearCorrosion));
   assert.ok(Number.isFinite(measured.summary.iso9224Forecast?.years.find(x=>x.year===25)?.B1));
   assert.equal(measured.summary.iso9224Forecast.unit,'μm');
+  assert.ok(measured.engineeringModelRegister.length>=14);
+  assert.ok(measured.engineeringModelRegister.every(x=>x.id&&x.equation&&x.sourceBasis&&x.applicability&&x.calibrationStatus));
 });
 
 test('surface chloride inventory uses explicit initial state or labels the zero assumption',()=>{

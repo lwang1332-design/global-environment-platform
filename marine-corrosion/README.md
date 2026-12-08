@@ -1,10 +1,22 @@
-# 全球海洋大气腐蚀环境评估平台 V3.3.2
+# 全球海洋大气腐蚀环境评估平台 V1.0.0（科学模型整改分支）
 
-线上前端：<https://lwang1332-design.github.io/global-environment-platform/marine-corrosion/>
+> **当前状态：开发分支，未发布生产。** 当前GitHub Pages生产入口仍由`main`分支控制；本分支`work/marine-corrosion-v1.0`用于科学模型整改、自动化测试和验收，不会自动覆盖现有线上版本。
 
-V3.3.2 是 **SO₂ Auto 数据接入版**。科学内核继续保持 V3.3.0；V3.3.1 的 L1/L2/L3 可计算性与人工 Pc/Pd/Sd 补齐继续保留。本版不增加 SO₂ 经验Fallback，而是把 CAMS 官方数据接入自动链。
+V1.0.0本轮重点：
+- 铝材料腐蚀速率单位换算、Cl⁻分级边界、SO₂气压缺失处理；
+- CAMS RH80粒径统一、颗粒Re沉降修正、历史高度校准默认禁用；
+- SO₂/Cl⁻实测证据门控、CAMS原始样本覆盖追踪；
+- ISO 9224 B1/B2寿命预测、表面Cl初始库存输入；
+- 14项工程模型参数台账与自动化科学回归测试。
 
-Vietnam 10.9°N / 106.6°E / 46.4 仍只作为诊断回归点，`useForCalibration=false`。
+**入口文件：** `index.html` → `app-browser.js` → V1.0.0模型/数据/界面模块。  
+**实施状态：** 见 [V1.0实施状态](./V1.0-IMPLEMENTATION-STATUS.md) 与 [基线审查报告](./V1.0-AUDIT-BASELINE.md)。
+
+---
+
+## V3.3.2历史数据链说明（保留作迁移参考）
+
+以下内容记录V1.0之前的SO₂ Auto数据源、ADS任务与历史架构，不代表当前V1.0已完成生产部署。
 
 ## 1. SO₂ Auto 正式数据链
 
