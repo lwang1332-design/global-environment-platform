@@ -45,7 +45,7 @@ export async function fetchDirectHealth({signal}={}){
     const services=data.services&&typeof data.services==='object'?data.services:{};
     const keys=['era5','cams','cmems'];
     const allServicesConfigured=keys.every(k=>services[k]?.configured===true);
-    const allServicesReady=keys.every(k=>services[k]?.configured===true&&services[k]?.dataAvailable===true);
+    const allServicesReady=data.gatewayHealthy===true&&data.dataAvailable===true&&keys.every(k=>services[k]?.configured===true&&services[k]?.dataAvailable===true);
     return {
       reachable:true,
       gatewayHealthy:data.gatewayHealthy===true,
