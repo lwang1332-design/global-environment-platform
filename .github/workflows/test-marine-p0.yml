@@ -29,11 +29,11 @@ jobs:
         run: |
           set -euo pipefail
           while IFS= read -r file; do
-            node --experimental-default-type=module --check "$file"
+            node --check "$file"
           done < <(find marine-corrosion -maxdepth 1 -name '*.js' -type f | sort)
 
       - name: Run P0 source integrity unit tests
-        run: node --experimental-default-type=module --test marine-corrosion/tests/p0-source-integrity.test.mjs
+        run: node --test marine-corrosion/tests/p0-source-integrity.test.mjs
 
       - name: Compile Python serverless APIs
         run: python -m py_compile marine-corrosion/direct-backend/api/so2.py marine-corrosion/direct-backend/api/cmems.py
