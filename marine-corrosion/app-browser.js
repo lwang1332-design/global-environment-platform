@@ -202,7 +202,7 @@ async function runBenchmark(){
  }}finally{$('#benchmarkBtn').disabled=false;toast(state.benchmarkStop?'参考比对已停止':'26点参考比对结束（非同期独立验证）')}
 }
 function exportJson(){
- if(!state.result)return toast('请先计算');const payload={schemaVersion:'3.3.3',modelVersion:'3.3.3',exportedAt:new Date().toISOString(),result:state.result,calibrationAudit:CALIBRATION_META,calibrationModel:state.result.calibrationModel};
+ if(!state.result)return toast('请先计算');const payload={schemaVersion:'3.3.3',modelVersion:'3.3.0',dataLayerVersion:'3.3.3',exportedAt:new Date().toISOString(),result:state.result,calibrationAudit:CALIBRATION_META,calibrationModel:state.result.calibrationModel};
  const blob=new Blob([JSON.stringify(payload)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='marine-corrosion-v3.3.3-'+(state.result.project.year||'period')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 function bind(){
