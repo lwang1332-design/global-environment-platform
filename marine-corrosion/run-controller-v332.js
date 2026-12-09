@@ -56,30 +56,30 @@ export class RunCoordinator extends RunCoordinator330{
     }else emit({stage:'cams-so2',year,detail:'已复用CAMS SO₂ Auto缓存',cached:true});
 
     if(so2){env.cams=mergeAutoSo2(env.cams,so2);env.revision+='|so2-'+(so2.provenance?.retrievedAt||Date.now());}
-    const ratio=coverage(so2),saltRatio=seaSaltCoverage(so2);
-    const saltFields=Object.fromEntries(['ss1','ss2','ss3'].map(k=>[k,so2?.time?.length?(so2[k]||[]).filter(v=>number(v)!==null).length/so2.time.length:0]));
+    const ratio=coverage(env.cams),saltRatio=seaSaltCoverage(env.cams);
+    const saltFields=Object.fromEntries(['ss1','ss2','ss3'].map(k=>[k,env.cams?.time?.length?(env.cams[k]||[]).filter(v=>number(v)!==null).length/env.cams.time.length:0]));
     const saltError=saltRatio>=.95?null:{code:'CAMS_SEA_SALT_INCOMPLETE',message:'CAMS三粒径海盐Bin未全部达到95%有效覆盖；不得将SO₂成功等同于海盐数据成功'};
     env.services={...(env.services||{}),camsSeaSalt:{
-      configured:so2?true:so2Error?.code==='NOT_CONFIGURED'?false:null,
+      configured:env.cams?.time?.length?true:so2Error?.code==='NOT_CONFIGURED'?false:null,
       status:saltRatio>=.95?'valid_data':saltRatio>0?'partial_data':so2Error?.code==='PENDING'?'pending':'missing',
       dataAvailable:saltRatio>=.95,
       coveragePercent:100*saltRatio,
       fieldCoverage:Object.fromEntries(Object.entries(saltFields).map(([k,v])=>[k,100*v])),
-      source:so2?.provenance?.source||'CAMS EAC4 / Forecast',
-      dataset:so2?.provenance?.dataset||null,
-      modelLevel:so2?.provenance?.modelLevel||null,
-      retrievedAt:so2?.provenance?.retrievedAt||null,
+      source:env.cams?.provenance?.source||'CAMS EAC4 / Forecast',
+      dataset:env.cams?.provenance?.dataset||null,
+      modelLevel:env.cams?.provenance?.modelLevel||null,
+      retrievedAt:env.cams?.provenance?.retrievedAt||null,
       error:saltError||so2Error,
       massBasis:'CAMS sea-salt mixing ratio at RH80; dry-mass conversion /4.3 remains in V3.3.0 science model'
     },camsSo2:{
-      configured:so2?true:so2Error?.code==='NOT_CONFIGURED'?false:null,
+      configured:env.cams?.time?.length?true:so2Error?.code==='NOT_CONFIGURED'?false:null,
       status:ratio>=.95?'valid_data':ratio>0?'partial_data':so2Error?.code==='PENDING'?'pending':'missing',
       dataAvailable:ratio>=.95,
       coveragePercent:100*ratio,
-      source:so2?.provenance?.source||'CAMS SO₂ Auto',
-      dataset:so2?.provenance?.dataset||null,
-      modelLevel:so2?.provenance?.modelLevel||null,
-      retrievedAt:so2?.provenance?.retrievedAt||null,
+      source:env.cams?.provenance?.source||'CAMS SO₂ Auto',
+      dataset:env.cams?.provenance?.dataset||null,
+      modelLevel:env.cams?.provenance?.modelLevel||null,
+      retrievedAt:env.cams?.provenance?.retrievedAt||null,
       error:so2Error,
       policy:'缺失时保持MISSING；不恢复Pd=1固定Fallback；ADS长任务可恢复续跑'
     }};
