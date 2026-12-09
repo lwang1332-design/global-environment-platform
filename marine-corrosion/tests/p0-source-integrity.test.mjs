@@ -83,7 +83,7 @@ test('CMEMS daily salinity and near-surface temperature are aligned separately',
   const out=await fetchCmemsOcean({lat:25.5,lon:120.5,mode:'historical',year:2025,baseTimes});
   assert.equal(out.salinity.length,3);
   assert.equal(out.sst.length,3);
-  assert.equal(out.salinity[1],34.15);
-  assert.equal(out.sst[1],18.6);
+  assert.ok(Math.abs(out.salinity[1]-34.15)<1e-9);
+  assert.ok(Math.abs(out.sst[1]-18.6)<1e-9);
   assert.equal(out.provenance.dataset,'cmems_mod_glo_phy_my_0.083deg_P1D-m');
 });
