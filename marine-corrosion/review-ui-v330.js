@@ -23,7 +23,7 @@ export function renderServices(health,result){
     const label=labels[key]||key;
     const direct=s.directStatus?names[s.directStatus]||s.directStatus:(s.route==='fallback'?'未采用Direct':'—');
     const route=s.route||'—';
-    rows.push([env.year||'Current',label,names[s.status]||s.status,s.source||'无数据',format(s.coveragePercent)+'%',direct,route,s.first&&s.last?s.first+' ～ '+s.last:'无有效覆盖',s.error?\x60${s.error.code}：${s.error.message}\x60:'—']);
+    rows.push([env.year||'Current',label,names[s.status]||s.status,s.source||'无数据',format(s.coveragePercent)+'%',direct,route,s.first&&s.last?s.first+' ～ '+s.last:'无有效覆盖',s.error?`${s.error.code}：${s.error.message}`:'—']);
    }
   }
  }else{
@@ -31,7 +31,7 @@ export function renderServices(health,result){
   for(const key of keys){
    const item=health?.services?.[key],configured=item?.configured===true,available=item?.dataAvailable===true;
    const status=available?'已配置，等待本次覆盖验证':configured?'已配置，尚未取得有效数据':health?.reachable?'网关可达，但数据服务未配置':'网关不可达';
-   rows.push(['—',labels[key],status,'尚未计算','—','未验证','gateway-only','—',item?.error?\x60${item.error.code}：${item.error.message}\x60:(health?.message||'等待检查')]);
+   rows.push(['—',labels[key],status,'尚未计算','—','未验证','gateway-only','—',item?.error?`${item.error.code}：${item.error.message}`:(health?.message||'等待检查')]);
   }
   for(const key of ['camsSeaSalt','camsSo2'])rows.push(['—',labels[key],'尚未执行本次数据请求','尚未计算','—','未验证','not-run','—','需在本次计算中验证ADS数据覆盖']);
  }
@@ -41,7 +41,7 @@ export function renderServices(health,result){
  const ready=result?.environmentByYear?.length?p0Ready:health?.allServicesReady===true;
  if($('#sourceText'))$('#sourceText').textContent=p0Ready?'本次ERA5、CAMS海盐、CMEMS三条数据链均通过95%覆盖验收':ready?'Direct网关及三类上游服务均已就绪':health?.reachable?'Direct网关可达，但不代表上游数据已就绪':(health?.message||'正在检查数据网关');
  if($('#sourceDot'))$('#sourceDot').className='dot '+(ready?'ok':'warn');
- if($('#serviceHealth'))$('#serviceHealth').textContent=\x60网关检查：${health?.checkedAt||'等待'}。网关可达、服务已配置、本次真实数据有效是三个不同状态；只有逐字段覆盖验收通过才标记有效。\x60;
+ if($('#serviceHealth'))$('#serviceHealth').textContent=`网关检查：${health?.checkedAt||'等待'}。网关可达、服务已配置、本次真实数据有效是三个不同状态；只有逐字段覆盖验收通过才标记有效。`;
 }
 
 const titles={wave:'有效波高',salinity:'盐度',so2:'SO₂ / ISO Pd',airSalt:'空气海盐浓度',clDep:'工程Cl⁻与ISO Sd',surfaceCl:'表面Cl⁻库存',tow:'ISO气象湿润时长',cond:'凝露时长',corrosion:'ISO 9223首年腐蚀',gis:'GIS与数据格点'};
