@@ -106,7 +106,7 @@ function runProgress(event){
  if(event.year!==undefined){const id=String(event.year??'current');let row=$('#yearStatus').querySelector('[data-year="'+id+'"]');if(!row){row=document.createElement('li');row.dataset.year=id;$('#yearStatus').append(row)}row.textContent=(event.year||'Current')+'：'+event.detail;row.dataset.status=event.stage}
  $('#loadingText').textContent=event.detail;$('#taskMessage').textContent=event.detail;
  if(event.stage==='gis')setLoadStage(0,'active',event.detail);
- if(['direct','weather','ocean'].includes(event.stage))setLoadStage(1,'active',event.detail);
+ if(['direct','weather','ocean','cams-so2','cmems'].includes(event.stage))setLoadStage(1,'active',event.detail);
  if(['done','cache'].includes(event.stage)){setLoadStage(0,'done');setLoadStage(1,'done');}
  if(event.completed!==undefined){$('#progressBar').style.width=(100*event.completed/event.total)+'%';$('#loadingHours').textContent=event.completed+' / '+event.total+' 个年度数据包';}
  if(event.stage==='compute'){setLoadStage(2,'done','完整UTC时序已对齐');setLoadStage(3,'active','计算跨年连续状态及统计');$('#loadingTitle').textContent='数据已返回，正在计算'}
