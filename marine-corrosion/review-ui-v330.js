@@ -37,8 +37,9 @@ export function renderServices(health,result){
  }
  const html=table(['年度','数据链','本次状态','实际采用来源','有效覆盖','Direct状态','调用路径','有效时间范围','原因'],rows);
  for(const id of ['sourceTable','directDataStatus','oceanStatus'])if($('#'+id))$('#'+id).innerHTML=html;
- const ready=health?.allServicesReady===true;
- if($('#sourceText'))$('#sourceText').textContent=ready?'Direct网关及三类上游服务均已就绪':health?.reachable?'Direct网关可达，但不代表上游数据已就绪':(health?.message||'正在检查数据网关');
+ const p0Ready=!!(result?.environmentByYear?.length)&&result.environmentByYear.every(env=>['era5','camsSeaSalt','cmems'].every(key=>env.services?.[key]?.status==='valid_data'&&env.services?.[key]?.coveragePercent>=95));
+ const ready=health?.allServicesReady===true||p0Ready;
+ if($('#sourceText'))$('#sourceText').textContent=p0Ready?'本次ERA5、CAMS海盐、CMEMS三条数据链均通过95%覆盖验收':ready?'Direct网关及三类上游服务均已就绪':health?.reachable?'Direct网关可达，但不代表上游数据已就绪':(health?.message||'正在检查数据网关');
  if($('#sourceDot'))$('#sourceDot').className='dot '+(ready?'ok':'warn');
  if($('#serviceHealth'))$('#serviceHealth').textContent=\x60网关检查：${health?.checkedAt||'等待'}。网关可达、服务已配置、本次真实数据有效是三个不同状态；只有逐字段覆盖验收通过才标记有效。\x60;
 }
