@@ -205,8 +205,8 @@ jobs:
           if direct_code != 200 or direct_health.get("gatewayHealthy") is not True:
               raise RuntimeError(f"Direct gateway health endpoint failed: {direct_health}")
           service_ready = all((direct_health.get("services") or {}).get(k, {}).get("configured") is True and (direct_health.get("services") or {}).get(k, {}).get("dataAvailable") is True for k in ("era5","cams","cmems"))
-          if direct_health.get("dataAvailable") is not True and service_ready:
-              raise RuntimeError("Direct health contract inconsistent: dataAvailable false but every source is marked ready")
+          if (direct_health.get("dataAvailable") is True) != service_ready:
+              raise RuntimeError("Direct health contract inconsistent: aggregate dataAvailable must equal all three configured-and-dataAvailable service flags")
           print(json.dumps({"directGatewayReachable":True,"directDataAvailable":direct_health.get("dataAvailable"),"sourceConfigured":{k:(direct_health.get("services") or {}).get(k,{}).get("configured") for k in ("era5","cams","cmems")}},ensure_ascii=False))
 
           CMEMS = "https://global-marine-corrosion-direct-v332.vercel.app/api/cmems"
