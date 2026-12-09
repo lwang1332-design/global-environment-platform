@@ -1,4 +1,4 @@
-name: Deploy Marine CAMS SO2 Backend
+name: Deploy Marine P0 Data Backend
 
 on:
   workflow_dispatch:
@@ -15,6 +15,8 @@ jobs:
       TEAM_SLUG: lwang1332-4885
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       CAMS_ADS_API_KEY: ${{ secrets.CAMS_ADS_API_KEY }}
+      COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
+      COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 
@@ -24,6 +26,8 @@ jobs:
           missing=0
           if [ -z "$VERCEL_TOKEN" ]; then echo '::error::Missing GitHub Secret VERCEL_TOKEN'; missing=1; fi
           if [ -z "$CAMS_ADS_API_KEY" ]; then echo '::error::Missing GitHub Secret CAMS_ADS_API_KEY'; missing=1; fi
+          if [ -z "$COPERNICUSMARINE_SERVICE_USERNAME" ]; then echo '::error::Missing GitHub Secret COPERNICUSMARINE_SERVICE_USERNAME'; missing=1; fi
+          if [ -z "$COPERNICUSMARINE_SERVICE_PASSWORD" ]; then echo '::error::Missing GitHub Secret COPERNICUSMARINE_SERVICE_PASSWORD'; missing=1; fi
           exit "$missing"
 
       - uses: actions/setup-node@v4
@@ -39,7 +43,7 @@ jobs:
         working-directory: marine-corrosion/direct-backend
         shell: bash
         run: |
-          npx --yes vercel@latest deploy --prod --yes --scope "$TEAM_SLUG" --token "$VERCEL_TOKEN" --env CAMS_ADS_API_KEY="$CAMS_ADS_API_KEY"
+          npx --yes vercel@latest deploy --prod --yes --scope "$TEAM_SLUG" --token "$VERCEL_TOKEN" --env CAMS_ADS_API_KEY="$CAMS_ADS_API_KEY" --env COPERNICUSMARINE_SERVICE_USERNAME="$COPERNICUSMARINE_SERVICE_USERNAME" --env COPERNICUSMARINE_SERVICE_PASSWORD="$COPERNICUSMARINE_SERVICE_PASSWORD"
 
       - name: Verify CAMS EAC4 and Forecast end-to-end
         env:
@@ -110,6 +114,16 @@ jobs:
                   finite = [float(v) for v in vals if isinstance(v, (int, float)) and math.isfinite(float(v)) and float(v) >= 0]
                   if not finite:
                       raise RuntimeError(f"{label} has no finite non-negative SO2 values")
+                  for field in ("ss1", "ss2", "ss3"):
+                      values = body.get(field)
+                      if not isinstance(values, list) or len(values) != len(times):
+                          raise RuntimeError(f"{label} invalid CAMS sea-salt field {field}")
+                      finite_field = [float(v) for v in values if isinstance(v, (int, float)) and math.isfinite(float(v)) and float(v) >= 0]
+                      if not finite_field:
+                          raise RuntimeError(f"{label} has no finite CAMS sea-salt values for {field}")
+                      field_coverage = body.get("fieldCoverage", {}).get(field)
+                      if not isinstance(field_coverage, (int, float)) or field_coverage < 0.95:
+                          raise RuntimeError(f"{label} {field} coverage below 95%: {field_coverage}")
                   coverage = body.get("coverage")
                   if not isinstance(coverage, (int, float)) or coverage <= 0:
                       raise RuntimeError(f"{label} invalid coverage: {coverage}")
@@ -146,7 +160,31 @@ jobs:
           if len(forecast["time"]) < 20:
               raise RuntimeError(f"Forecast expected at least 20 samples, got {len(forecast['time'])}")
 
-          print("CAMS SO2 V3.3.2 LIVE E2E PASS")
+          print("CAMS SO2 + SEA-SALT V3.3.3 LIVE E2E PASS")
+
+          CMEMS = "https://global-marine-corrosion-direct-v332.vercel.app/api/cmems"
+          def verify_cmems(label, payload, minimum_samples):
+              code, body = request_json("POST", CMEMS, payload, timeout=300)
+              if code != 200 or body.get("configured") is not True:
+                  raise RuntimeError(f"{label} CMEMS request failed: HTTP {code}: {body}")
+              times = body.get("time")
+              if not isinstance(times, list) or len(times) < minimum_samples:
+                  raise RuntimeError(f"{label} CMEMS time coverage insufficient: {len(times or [])}")
+              for field in ("salinity", "sst"):
+                  values = body.get(field)
+                  if not isinstance(values, list) or len(values) != len(times):
+                      raise RuntimeError(f"{label} CMEMS {field} array invalid")
+                  finite = [float(v) for v in values if isinstance(v, (int, float)) and math.isfinite(float(v))]
+                  if len(finite) / len(times) < 0.95:
+                      raise RuntimeError(f"{label} CMEMS {field} coverage below 95%")
+              grid = body.get("grid") or {}
+              if not isinstance(grid.get("latitude"), (int, float)) or not isinstance(grid.get("longitude"), (int, float)):
+                  raise RuntimeError(f"{label} CMEMS nearest grid coordinates missing")
+              print(json.dumps({"label":label,"source":body.get("source"),"dataset":body.get("dataset"),"samples":len(times),"fieldCoverage":body.get("fieldCoverage"),"grid":grid,"units":body.get("units")},ensure_ascii=False))
+
+          verify_cmems("CMEMS historical", {"lat": 25.5, "lon": 120.5, "mode": "historical", "year": 2025}, 300)
+          verify_cmems("CMEMS current", {"lat": 25.5, "lon": 120.5, "mode": "current"}, 5)
+          print("CMEMS SALINITY + NEAR-SURFACE TEMPERATURE LIVE E2E PASS")
           PY
 
       - name: Verify expected production alias
