@@ -162,6 +162,53 @@ jobs:
 
           print("CAMS SO2 + SEA-SALT V3.3.3 LIVE E2E PASS")
 
+          from urllib.parse import urlencode
+
+          ERA5_FIELDS = ["temperature_2m", "dew_point_2m", "relative_humidity_2m", "precipitation", "surface_pressure", "cloud_cover", "wind_speed_10m", "wind_direction_10m", "wind_speed_100m", "wind_direction_100m", "shortwave_radiation", "boundary_layer_height"]
+          CORE_FIELDS = ["temperature_2m", "wind_speed_10m", "wind_direction_10m", "precipitation"]
+
+          def verify_era5(label, base, params, minimum_hours):
+              url = base + "?" + urlencode(params)
+              code, body = request_json("GET", url, timeout=300)
+              hourly = body.get("hourly") or {}
+              times = hourly.get("time")
+              if code != 200 or not isinstance(times, list) or len(times) < minimum_hours:
+                  raise RuntimeError(f"{label} ERA5 time axis invalid: {body}")
+              units = body.get("hourly_units") or {}
+              for field in CORE_FIELDS:
+                  values = hourly.get(field)
+                  if not isinstance(values, list) or len(values) != len(times):
+                      raise RuntimeError(f"{label} ERA5 field {field} length mismatch")
+                  coverage = sum(v is not None for v in values) / len(times)
+                  if coverage < 0.95:
+                      raise RuntimeError(f"{label} ERA5 field {field} coverage below 95%: {coverage}")
+              for field in ERA5_FIELDS:
+                  if field not in hourly or len(hourly[field]) != len(times):
+                      raise RuntimeError(f"{label} ERA5 requested field missing: {field}")
+              print(json.dumps({"label":label,"samples":len(times),"coreFields":CORE_FIELDS,"units":units,"grid":{"latitude":body.get("latitude"),"longitude":body.get("longitude"),"elevation":body.get("elevation")}},ensure_ascii=False))
+
+          verify_era5(
+              "ERA5 historical 2025",
+              "https://archive-api.open-meteo.com/v1/archive",
+              {"latitude":25.5,"longitude":120.5,"start_date":"2025-01-01","end_date":"2025-12-31","hourly":",".join(ERA5_FIELDS),"wind_speed_unit":"ms","timezone":"UTC","models":"era5"},
+              8760,
+          )
+          verify_era5(
+              "ERA5 current",
+              "https://api.open-meteo.com/v1/forecast",
+              {"latitude":25.5,"longitude":120.5,"hourly":",".join(ERA5_FIELDS),"wind_speed_unit":"ms","timezone":"UTC","past_days":1,"forecast_days":7},
+              168,
+          )
+
+          DIRECT = "https://global-marine-corrosion-direct-v332.vercel.app/api/direct"
+          direct_code, direct_health = request_json("GET", DIRECT, timeout=30)
+          if direct_code != 200 or direct_health.get("gatewayHealthy") is not True:
+              raise RuntimeError(f"Direct gateway health endpoint failed: {direct_health}")
+          service_ready = all((direct_health.get("services") or {}).get(k, {}).get("configured") is True and (direct_health.get("services") or {}).get(k, {}).get("dataAvailable") is True for k in ("era5","cams","cmems"))
+          if direct_health.get("dataAvailable") is not True and service_ready:
+              raise RuntimeError("Direct health contract inconsistent: dataAvailable false but every source is marked ready")
+          print(json.dumps({"directGatewayReachable":True,"directDataAvailable":direct_health.get("dataAvailable"),"sourceConfigured":{k:(direct_health.get("services") or {}).get(k,{}).get("configured") for k in ("era5","cams","cmems")}},ensure_ascii=False))
+
           CMEMS = "https://global-marine-corrosion-direct-v332.vercel.app/api/cmems"
           def verify_cmems(label, payload, minimum_samples):
               code, body = request_json("POST", CMEMS, payload, timeout=300)
