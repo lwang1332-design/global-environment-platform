@@ -30,7 +30,7 @@ function expectedHours(){if($('#mode').value!=='historical')return null;return y
 function updateLoadMeta(done=0,total=expectedHours()){const h=$('#loadingHours');h.dataset.done=String(done||0);h.dataset.total=total?String(total):'';h.textContent=total?`${Number(done||0).toLocaleString()} / ${Number(total).toLocaleString()} h`:(done?`${Number(done).toLocaleString()} h`:'Current窗口');$('#loadingElapsed').textContent=`${Math.max(0,Math.round((Date.now()-state.runStartedAt)/1000))} s`}
 function startElapsedTicker(){return setInterval(()=>{$('#loadingElapsed').textContent=Math.max(0,Math.round((Date.now()-state.runStartedAt)/1000))+' s'},1000)}
 function riskClass(level){return /HIGH|C5|CX|S3|Very High/.test(String(level))?'risk-high':/MED|C4|S2|S1|High/.test(String(level))?'risk-med':'risk-low'}
-function setPage(page){$$('.page').forEach(x=>x.classList.remove('active'));const t=$(`#page-${page}`)||$('#page-overview');t.classList.add('active');$$('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));history.replaceState({},'',location.pathname+'?v=3.2.8'+(page==='overview'?'':'&page='+page));if(page==='validation'&&!state.benchmarkRows.length)loadBenchmark();setTimeout(()=>{resizeCharts();if(t.id==='page-overview')state.map?.invalidateSize()},50)}
+function setPage(page){$$('.page').forEach(x=>x.classList.remove('active'));const t=$(`#page-${page}`)||$('#page-overview');t.classList.add('active');$$('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));history.replaceState({},'',location.pathname+'?v=3.3.3'+(page==='overview'?'':'&page='+page));if(page==='validation'&&!state.benchmarkRows.length)loadBenchmark();setTimeout(()=>{resizeCharts();if(t.id==='page-overview')state.map?.invalidateSize()},50)}
 function resizeCharts(){Object.values(state.charts).forEach(c=>c?.resize())}
 function doseResponse(material,pd,sd,rh,t){pd=Math.max(pd||0,.001);sd=Math.max(sd||0,.001);if(material==='zinc'){const f=t<=10?.038*(t-10):-.071*(t-10);return .0129*pd**.44*Math.exp(.046*rh+f)+.0175*sd**.57*Math.exp(.008*rh+.085*t)}if(material==='copper'){const f=t<=10?.126*(t-10):-.080*(t-10);return .0053*pd**.26*Math.exp(.059*rh+f)+.01025*sd**.27*Math.exp(.036*rh+.049*t)}if(material==='aluminium'){const f=t<=10?.009*(t-10):-.043*(t-10);return .0042*pd**.73*Math.exp(.025*rh+f)+.0018*sd**.60*Math.exp(.020*rh+.094*t)}const f=t<=10?.150*(t-10):-.054*(t-10);return 1.77*pd**.52*Math.exp(.020*rh+f)+.102*sd**.62*Math.exp(.033*rh+.040*t)}
 function corrosionClass(material,r){if(!Number.isFinite(r))return'N/A';if(material==='zinc'){if(r<=.1)return'C1';if(r<=.7)return'C2';if(r<=2.1)return'C3';if(r<=4.2)return'C4';if(r<=8.4)return'C5';return'CX'}if(material==='copper'){if(r<=.1)return'C1';if(r<=.6)return'C2';if(r<=1.3)return'C3';if(r<=2.8)return'C4';if(r<=5.6)return'C5';return'CX'}if(material==='aluminium'){if(r<=.6)return'C2';if(r<=2)return'C3';if(r<=5)return'C4';if(r<=10)return'C5';return'CX'}if(r<=1.3)return'C1';if(r<=25)return'C2';if(r<=50)return'C3';if(r<=80)return'C4';if(r<=200)return'C5';return'CX'}
@@ -106,7 +106,7 @@ function runProgress(event){
  if(event.year!==undefined){const id=String(event.year??'current');let row=$('#yearStatus').querySelector('[data-year="'+id+'"]');if(!row){row=document.createElement('li');row.dataset.year=id;$('#yearStatus').append(row)}row.textContent=(event.year||'Current')+'：'+event.detail;row.dataset.status=event.stage}
  $('#loadingText').textContent=event.detail;$('#taskMessage').textContent=event.detail;
  if(event.stage==='gis')setLoadStage(0,'active',event.detail);
- if(['direct','weather','ocean'].includes(event.stage))setLoadStage(1,'active',event.detail);
+ if(['direct','weather','ocean','cams-so2','cmems'].includes(event.stage))setLoadStage(1,'active',event.detail);
  if(['done','cache'].includes(event.stage)){setLoadStage(0,'done');setLoadStage(1,'done');}
  if(event.completed!==undefined){$('#progressBar').style.width=(100*event.completed/event.total)+'%';$('#loadingHours').textContent=event.completed+' / '+event.total+' 个年度数据包';}
  if(event.stage==='compute'){setLoadStage(2,'done','完整UTC时序已对齐');setLoadStage(3,'active','计算跨年连续状态及统计');$('#loadingTitle').textContent='数据已返回，正在计算'}
@@ -202,8 +202,8 @@ async function runBenchmark(){
  }}finally{$('#benchmarkBtn').disabled=false;toast(state.benchmarkStop?'参考比对已停止':'26点参考比对结束（非同期独立验证）')}
 }
 function exportJson(){
- if(!state.result)return toast('请先计算');const payload={schemaVersion:'3.2.8',modelVersion:'3.2.8',exportedAt:new Date().toISOString(),result:state.result,calibrationAudit:CALIBRATION_META,calibrationModel:state.result.calibrationModel};
- const blob=new Blob([JSON.stringify(payload)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='marine-corrosion-v3.2.8-'+(state.result.project.year||'period')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+ if(!state.result)return toast('请先计算');const payload={schemaVersion:'3.3.3',modelVersion:'3.3.0',dataLayerVersion:'3.3.3',exportedAt:new Date().toISOString(),result:state.result,calibrationAudit:CALIBRATION_META,calibrationModel:state.result.calibrationModel};
+ const blob=new Blob([JSON.stringify(payload)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='marine-corrosion-v3.3.3-'+(state.result.project.year||'period')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 function bind(){
  $$('[data-page]').forEach(b=>b.onclick=()=>{setPage(b.dataset.page);$('#mobileMenu').classList.add('hidden');$('#mobileMenuBtn').setAttribute('aria-expanded','false')});

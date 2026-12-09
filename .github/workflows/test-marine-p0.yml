@@ -1,0 +1,40 @@
+name: Marine P0 Source Integrity Tests
+
+on:
+  pull_request:
+    paths:
+      - "marine-corrosion/**"
+      - ".github/workflows/test-marine-p0.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  static-and-unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check browser JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r file; do
+            node --check "$file"
+          node --check marine-corrosion/direct-backend/api/direct.js
+          done < <(find marine-corrosion -maxdepth 1 -name '*.js' -type f | sort)
+
+      - name: Run P0 source integrity unit tests
+        run: node --test marine-corrosion/tests/p0-source-integrity.test.mjs
+
+      - name: Compile Python serverless APIs
+        run: python -m py_compile marine-corrosion/direct-backend/api/so2.py marine-corrosion/direct-backend/api/cmems.py

@@ -11,20 +11,33 @@ function configuredUrl(explicit){
 }
 
 function monthlyToHourly(data,baseTimes){
-  const byMonth=new Map();
-  for(let i=0;i<(data.time||[]).length;i++){
-    const d=new Date(data.time[i]);const v=number(data.so2?.[i]);
-    if(Number.isFinite(d.getTime())&&v!==null)byMonth.set(d.getUTCMonth()+1,v);
+  const fields=['so2','ss1','ss2','ss3'],out={time:[...baseTimes],flags:{},fieldMeta:{}},byField={};
+  for(const field of fields){
+    const byMonth=new Map();
+    for(let i=0;i<(data.time||[]).length;i++){
+      const d=new Date(data.time[i]),v=number(data[field]?.[i]);
+      if(Number.isFinite(d.getTime())&&v!==null)byMonth.set(d.getUTCMonth()+1,v);
+    }
+    byField[field]=baseTimes.map(t=>{const d=new Date(t);return Number.isFinite(d.getTime())?byMonth.get(d.getUTCMonth()+1)??null:null});
+    out[field]=byField[field];
+    out.flags[field]=out[field].map(v=>v===null?'MISSING':'DATA');
+    out.fieldMeta[field]=field==='so2'
+      ?{source:'CAMS EAC4 monthly reanalysis',unit:'kg/kg',originalUnit:data.units?.upstream||'kg kg**-1',unitBasis:'ADS API / lowest model level 60',resolution:data.resolution||'0.75° monthly mean',temporalHandling:'monthly mean expanded to each UTC hour of the same month'}
+      :{source:'CAMS EAC4 monthly reanalysis',unit:'kg/kg',originalUnit:data.units?.[field]||data.units?.upstream||'kg kg**-1',unitBasis:'CAMS sea-salt mixing ratio at RH80',massBasis:'RH80 wet mass; dry-mass conversion factor 4.3 is applied once in the science model',sizeBin:field==='ss1'?'0.03–0.5 μm':field==='ss2'?'0.5–5 μm':'5–20 μm',resolution:data.resolution||'0.75° monthly mean',temporalHandling:'monthly mean expanded to each UTC hour of the same month'};
   }
-  const so2=baseTimes.map(t=>{const d=new Date(t);return Number.isFinite(d.getTime())?byMonth.get(d.getUTCMonth()+1)??null:null});
-  return {time:[...baseTimes],so2,flags:{so2:so2.map(v=>v===null?'MISSING':'DATA')},fieldMeta:{so2:{source:'CAMS EAC4 monthly reanalysis',unit:'kg/kg',originalUnit:data.units?.upstream||'kg kg**-1',unitBasis:'ADS API / lowest model level 60',resolution:data.resolution||'0.75° monthly mean',temporalHandling:'monthly mean expanded to each UTC hour of the same month'}},provenance:{type:'DATA/REANALYSIS',source:'CAMS EAC4 monthly reanalysis',dataset:data.dataset,modelLevel:data.modelLevel,grid:data.grid||null,resolution:data.resolution,retrievedAt:data.retrievedAt,autoSo2:true}};
+  out.provenance={type:'DATA/REANALYSIS',source:'CAMS EAC4 monthly reanalysis',dataset:data.dataset,modelLevel:data.modelLevel,grid:data.grid||null,resolution:data.resolution,retrievedAt:data.retrievedAt,autoSo2:true,autoSeaSalt:true,seaSaltMassBasis:'RH80'};
+  return out;
 }
 
 function forecastToHourly(data,baseTimes){
-  const raw={time:data.time||[],so2:(data.so2||[]).map(v=>number(v))};
-  const a=alignSeries(baseTimes,raw,['so2'],{maxGapHours:6});
-  a.fieldMeta={so2:{source:'CAMS Global atmospheric composition forecast',unit:'kg/kg',originalUnit:data.units?.upstream||'kg kg**-1',unitBasis:'ADS API / lowest model level 137',resolution:data.resolution||'~0.4° / 3 h',temporalHandling:'3 h CAMS forecast linearly aligned to platform hourly axis within bounded gaps'}};
-  a.provenance={type:'DATA/FORECAST',source:'CAMS Global atmospheric composition forecast',dataset:data.dataset,modelLevel:data.modelLevel,cycle:data.cycle,grid:data.grid||null,resolution:data.resolution,retrievedAt:data.retrievedAt,autoSo2:true};
+  const fields=['so2','ss1','ss2','ss3'],raw={time:data.time||[]};
+  for(const field of fields)raw[field]=(data[field]||[]).map(v=>number(v));
+  const a=alignSeries(baseTimes,raw,fields,{maxGapHours:6});
+  a.fieldMeta={};
+  for(const field of fields)a.fieldMeta[field]=field==='so2'
+    ?{source:'CAMS Global atmospheric composition forecast',unit:'kg/kg',originalUnit:data.units?.upstream||'kg kg**-1',unitBasis:'ADS API / lowest model level 137',resolution:data.resolution||'~0.4° / 3 h',temporalHandling:'3 h CAMS forecast linearly aligned to platform hourly axis within bounded gaps'}
+    :{source:'CAMS Global atmospheric composition forecast',unit:'kg/kg',originalUnit:data.units?.[field]||data.units?.upstream||'kg kg**-1',unitBasis:'CAMS sea-salt mixing ratio at RH80',massBasis:'RH80 wet mass; dry-mass conversion factor 4.3 is applied once in the science model',sizeBin:field==='ss1'?'0.03–0.5 μm':field==='ss2'?'0.5–5 μm':'5–20 μm',resolution:data.resolution||'~0.4° / 3 h',temporalHandling:'3 h CAMS forecast linearly aligned to platform hourly axis within bounded gaps'};
+  a.provenance={type:'DATA/FORECAST',source:'CAMS Global atmospheric composition forecast',dataset:data.dataset,modelLevel:data.modelLevel,cycle:data.cycle,grid:data.grid||null,resolution:data.resolution,retrievedAt:data.retrievedAt,autoSo2:true,autoSeaSalt:true,seaSaltMassBasis:'RH80'};
   return a;
 }
 
@@ -45,16 +58,44 @@ export async function fetchCamsSo2Auto({lat,lon,mode,year,baseTimes,signal,url,o
   const data=response.data;
   if(!data?.configured)throw new SourceError('NOT_CONFIGURED',data?.error?.message||'CAMS SO₂ Auto服务未配置');
   if(!Array.isArray(data.time)||!Array.isArray(data.so2)||!data.time.length||data.time.length!==data.so2.length)throw new SourceError('INVALID_RESPONSE','CAMS SO₂ Auto未返回有效时间序列');
+  for(const field of ['ss1','ss2','ss3'])if(data[field]!==undefined&&(!Array.isArray(data[field])||data[field].length!==data.time.length))throw new SourceError('INVALID_RESPONSE',`CAMS海盐${field}时间序列长度不一致`);
   return mode==='historical'?monthlyToHourly(data,baseTimes):forecastToHourly(data,baseTimes);
 }
 
-export function mergeAutoSo2(cams,so2){
-  if(!so2?.time?.length)return cams;
-  const n=so2.time.length,base=cams&&cams.time?.length===n?cams:{time:[...so2.time],flags:{},fieldMeta:{},provenance:{type:'EST',source:'Sea-salt Proxy (SO₂ from CAMS Auto)'}};
-  const out={...base,time:[...so2.time],so2:[...(so2.so2||Array(n).fill(null))],flags:{...(base.flags||{}),so2:[...(so2.flags?.so2||Array(n).fill('MISSING'))]},fieldMeta:{...(base.fieldMeta||{}),so2:{...(so2.fieldMeta?.so2||{})}},provenance:{...(base.provenance||{}),type:'MIXED',source:[base.provenance?.source,so2.provenance?.source].filter(Boolean).join(' + '),so2:so2.provenance}};
-  out.sourceByIndex={...(base.sourceByIndex||{}),so2:out.so2.map((v)=>number(v)===null?'MISSING':so2.provenance?.source||'CAMS SO₂ Auto')};
-  out.autoSo2=so2.provenance;
+export function mergeAutoSo2(cams,auto){
+  if(!auto?.time?.length)return cams;
+  const n=auto.time.length,base=cams&&cams.time?.length===n?cams:{time:[...auto.time],flags:{},fieldMeta:{},provenance:{type:'EST',source:'Sea-salt Proxy'}};
+  const out={...base,time:[...auto.time],flags:{...(base.flags||{})},fieldMeta:{...(base.fieldMeta||{})},provenance:{...(base.provenance||{}),type:'MIXED',source:[base.provenance?.source,auto.provenance?.source].filter(Boolean).join(' + '),autoCams: auto.provenance}};
+  out.sourceByIndex={...(base.sourceByIndex||{})};
+  for(const field of ['so2','ss1','ss2','ss3']){
+    const autoValues=auto[field]||Array(n).fill(null),baseValues=base[field]?.length===n?base[field]:Array(n).fill(null);
+    out[field]=autoValues.map((v,i)=>number(baseValues[i])!==null?baseValues[i]:v);
+    out.flags[field]=out[field].map((v,i)=>number(v)===null?'MISSING':number(baseValues[i])!==null?(base.flags?.[field]?.[i]||'DATA'):(auto.flags?.[field]?.[i]||'DATA'));
+    out.fieldMeta[field]={...(auto.fieldMeta?.[field]||base.fieldMeta?.[field]||{})};
+    out.sourceByIndex[field]=out[field].map((v,i)=>number(v)===null?'MISSING':number(baseValues[i])!==null?(base.sourceByIndex?.[field]?.[i]||base.provenance?.source||'Direct'):(auto.provenance?.source||'CAMS ADS Auto'));
+  }
+  out.autoSo2=auto.provenance;
+  out.autoSeaSalt=auto.provenance;
   return out;
+}
+
+export const CMEMS_AUTO_URL='https://global-marine-corrosion-direct-v332.vercel.app/api/cmems';
+
+export async function fetchCmemsOcean({lat,lon,mode,year,baseTimes,signal,url=CMEMS_AUTO_URL}={}){
+  if(!Number.isFinite(Number(lat))||!Number.isFinite(Number(lon))||!['historical','current'].includes(mode)||!Array.isArray(baseTimes)||!baseTimes.length)throw new SourceError('INPUT','CMEMS输入无效');
+  const payload={lat:Number(lat),lon:Number(lon),mode,...(mode==='historical'?{year:Number(year)}:{})};
+  const {data}=await requestJson(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal,timeout:240000,retries:0});
+  if(data?.configured!==true)throw new SourceError(data?.error?.code||'NOT_CONFIGURED',data?.error?.message||'CMEMS服务未配置');
+  if(!Array.isArray(data.time)||!data.time.length)throw new SourceError('INVALID_RESPONSE','CMEMS未返回时间轴');
+  for(const field of ['salinity','sst'])if(!Array.isArray(data[field])||data[field].length!==data.time.length)throw new SourceError('INVALID_RESPONSE',`CMEMS ${field}时间序列无效`);
+  const aligned=alignSeries(baseTimes,{time:data.time,salinity:data.salinity,sst:data.sst},['salinity','sst'],{maxGapHours:36,fieldGapHours:{salinity:36,sst:36}});
+  aligned.fieldMeta={
+    salinity:{source:data.source||'Copernicus Marine',unit:'PSU',originalUnit:data.units?.salinity||'上游元数据未提供',resolution:data.temporalResolution||'daily',grid:data.grid||null,temporalHandling:'daily values aligned to hourly axis within 36 h; no extrapolation'},
+    sst:{source:data.source||'Copernicus Marine',unit:'°C',originalUnit:data.units?.sst||'上游元数据未提供',resolution:data.temporalResolution||'daily',grid:data.grid||null,temporalHandling:data.surfaceTemperatureBasis||'uppermost model-layer temperature'}
+  };
+  aligned.provenance={type:mode==='historical'?'REANALYSIS':'FORECAST',source:data.source||'Copernicus Marine',product:data.product,dataset:data.dataset,grid:data.grid||null,resolution:data.temporalResolution||'daily',depthM:data.grid?.depthM??null,retrievedAt:data.retrievedAt,surfaceTemperatureBasis:data.surfaceTemperatureBasis||null};
+  aligned.originalData={time:data.time,values:{salinity:data.salinity,sst:data.sst},units:data.units};
+  return aligned;
 }
 
 export function normalizeDirectCams(c,t){return normalizeDirectCams330(c,t);}

@@ -31,7 +31,7 @@ def build_eac4_request(year, lat, lon):
     return {
         "dataset": "cams-global-reanalysis-eac4-monthly",
         "request": {
-            "variable": ["sulphur_dioxide"],
+            "variable": ["sulphur_dioxide", "sea_salt_aerosol_0.03-0.5um_mixing_ratio", "sea_salt_aerosol_0.5-5um_mixing_ratio", "sea_salt_aerosol_5-20um_mixing_ratio"],
             "model_level": ["60"],
             "year": [str(year)],
             "month": [f"{m:02d}" for m in range(1, 13)],
@@ -140,16 +140,37 @@ def _open_dataset(path):
     return xr.open_dataset(path)
 
 
-def _find_so2_var(ds):
+CAMS_VARIABLES = {
+    "so2": {
+        "aliases": {"so2", "so2_conc", "sulphur_dioxide"},
+        "hints": ("sulphur dioxide", "sulfur dioxide"),
+    },
+    "ss1": {
+        "aliases": {"aermr01", "sea_salt_aerosol_0.03-0.5um_mixing_ratio"},
+        "hints": ("sea salt aerosol", "0.03 - 0.5"),
+    },
+    "ss2": {
+        "aliases": {"aermr02", "sea_salt_aerosol_0.5-5um_mixing_ratio"},
+        "hints": ("sea salt aerosol", "0.5 - 5"),
+    },
+    "ss3": {
+        "aliases": {"aermr03", "sea_salt_aerosol_5-20um_mixing_ratio"},
+        "hints": ("sea salt aerosol", "5 - 20"),
+    },
+}
+
+
+def _find_cams_var(ds, field):
+    spec = CAMS_VARIABLES[field]
     for key in ds.data_vars:
-        name = key.lower()
+        name = str(key).lower()
         attrs = ds[key].attrs or {}
         text = " ".join(str(attrs.get(k, "")) for k in ("long_name", "standard_name", "short_name")).lower()
-        if name in {"so2", "so2_conc", "sulphur_dioxide"} or "sulphur dioxide" in text or "sulfur dioxide" in text:
+        if name in spec["aliases"]:
             return key
-    if len(ds.data_vars) == 1:
-        return next(iter(ds.data_vars))
-    raise RuntimeError("Unable to identify CAMS sulphur dioxide variable")
+        if all(hint in text for hint in spec["hints"]):
+            return key
+    return None
 
 
 def _nearest_point(ds, lat, lon):
@@ -196,13 +217,32 @@ def _extract(path, lat, lon, mode, year=None, cycle=None):
     ds = _open_dataset(path)
     try:
         point, grid = _nearest_point(ds, lat, lon)
-        key = _find_so2_var(point)
-        arr = np.asarray(point[key].values, dtype=float).reshape(-1)
-        good = [float(x) if np.isfinite(x) and x >= 0 else None for x in arr]
-        times = _time_values(point, len(good), mode, year=year, cycle=cycle)
-        if len(times) != len(good):
-            raise RuntimeError(f"CAMS time/value length mismatch: {len(times)} vs {len(good)}")
-        return times, good, str(point[key].attrs.get("units", "kg kg**-1")), grid
+        values, units = {}, {}
+        expected_count = None
+        for field in ("so2", "ss1", "ss2", "ss3"):
+            key = _find_cams_var(point, field)
+            if key is None:
+                values[field] = None
+                units[field] = None
+                continue
+            arr = np.asarray(point[key].values, dtype=float).reshape(-1)
+            good = [float(x) if np.isfinite(x) and x >= 0 else None for x in arr]
+            if expected_count is None:
+                expected_count = len(good)
+            elif len(good) != expected_count:
+                raise RuntimeError(f"CAMS {field} time/value length mismatch: {len(good)} vs {expected_count}")
+            values[field] = good
+            units[field] = str(point[key].attrs.get("units", "kg kg**-1"))
+        if not values.get("so2"):
+            raise RuntimeError("Unable to identify CAMS sulphur dioxide variable")
+        count = len(values["so2"])
+        for field in ("ss1", "ss2", "ss3"):
+            if values[field] is None:
+                values[field] = [None] * count
+        times = _time_values(point, count, mode, year=year, cycle=cycle)
+        if len(times) != count:
+            raise RuntimeError(f"CAMS time/value length mismatch: {len(times)} vs {count}")
+        return times, values, units, grid
     finally:
         ds.close()
 
@@ -224,9 +264,10 @@ def _result_from_remote(meta):
     try:
         remote.download(target)
         cycle = datetime.fromisoformat(meta["cycle"].replace("Z", "+00:00")) if meta.get("cycle") else None
-        time, so2, unit, grid = _extract(target, meta["lat"], meta["lon"], meta["mode"], year=meta.get("year"), cycle=cycle)
+        time, fields, upstream_units, grid = _extract(target, meta["lat"], meta["lon"], meta["mode"], year=meta.get("year"), cycle=cycle)
+        field_coverage = {k: sum(x is not None for x in fields[k]) / max(1, len(time)) for k in ("so2", "ss1", "ss2", "ss3")}
         return "complete", {
-            "version": "3.3.2",
+            "version": "3.3.3",
             "configured": True,
             "source": "CAMS EAC4 monthly reanalysis" if meta["mode"] == "historical" else "CAMS Global atmospheric composition forecast",
             "dataset": meta["dataset"],
@@ -235,10 +276,11 @@ def _result_from_remote(meta):
             "resolution": meta["resolution"],
             **({"cycle": meta["cycle"]} if meta.get("cycle") else {}),
             "time": time,
-            "so2": so2,
-            "units": {"so2": "kg/kg", "upstream": unit},
+            **fields,
+            "units": {"so2": "kg/kg", "ss1": "kg/kg", "ss2": "kg/kg", "ss3": "kg/kg", "upstream": upstream_units.get("so2"), "upstreamByField": upstream_units},
+            "fieldCoverage": field_coverage,
             "grid": grid,
-            "coverage": sum(x is not None for x in so2) / max(1, len(so2)),
+            "coverage": field_coverage["so2"],
             "retrievedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         }
     finally:
@@ -284,7 +326,7 @@ class handler(BaseHTTPRequestHandler):
         if origin and origin not in ALLOWED_ORIGINS:
             return self._json(403, {"error": {"code": "ORIGIN", "message": "Origin not allowed"}})
         if not ADS_KEY:
-            return self._json(503, {"version": "3.3.2", "configured": False, "error": {"code": "NOT_CONFIGURED", "message": "CAMS_ADS_API_KEY is not configured on the server"}})
+            return self._json(503, {"version": "3.3.3", "configured": False, "error": {"code": "NOT_CONFIGURED", "message": "CAMS_ADS_API_KEY is not configured on the server"}})
         try:
             p = self._params()
             if self.command == "GET" and p.get("job"):
@@ -293,7 +335,7 @@ class handler(BaseHTTPRequestHandler):
                 if state in {"pending", "resubmitted"}:
                     if state == "pending":
                         data["jobId"] = p["job"]
-                    return self._json(202, {"version": "3.3.2", "configured": True, **data})
+                    return self._json(202, {"version": "3.3.3", "configured": True, **data})
                 cache = "public, s-maxage=21600, stale-while-revalidate=86400" if meta["mode"] == "current" else "public, s-maxage=2592000, stale-while-revalidate=604800"
                 return self._json(200, data, cache=cache)
 

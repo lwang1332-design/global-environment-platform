@@ -15,13 +15,33 @@ export function renderQuality(result){
 }
 
 export function renderServices(health,result){
- const labels={era5:'ERA5 Direct',cams:'CAMS Direct',cmems:'CMEMS Direct'},rows=[],names={valid_data:'有效数据',partial_data:'部分有效数据',fallback_or_missing:'替代数据 / 估算',pending:'上游任务准备中'};
- if(result?.environmentByYear?.length){for(const env of result.environmentByYear)for(const [key,s] of Object.entries(env.services))rows.push([env.year||'Current',labels[key],names[s.status]||s.status,s.source,format(s.coveragePercent)+'%',s.first&&s.last?s.first+' ～ '+s.last:'无有效覆盖',s.lastSuccess||'暂无成功记录',s.error?`${s.error.code}：${s.error.message}`:'—'])}
- else for(const key of Object.keys(labels))rows.push(['—',labels[key],health?.reachable?(health.services?.[key]?.configured?'已配置，尚未验证本次数据':'未配置 / 未确认'):'不可达','尚未计算','—','—','—',health?.message||'等待检查']);
- const html=table(['年度','服务','本次状态','实际采用来源','Direct有效覆盖','Direct覆盖时间','最近成功时间','原因'],rows);
+ const labels={era5:'ERA5气象',cams:'CAMS海盐（Direct）',camsSeaSalt:'CAMS海盐（ADS）',camsSo2:'CAMS SO₂（ADS）',cmems:'CMEMS海洋'},rows=[];
+ const names={valid_data:'有效数据',partial_data:'部分有效数据',fallback_or_missing:'替代数据 / 估算',missing:'缺失',unavailable:'不可用',pending:'上游任务准备中'};
+ if(result?.environmentByYear?.length){
+  for(const env of result.environmentByYear){
+   for(const [key,s] of Object.entries(env.services||{})){
+    const label=labels[key]||key;
+    const direct=s.directStatus?names[s.directStatus]||s.directStatus:(s.route==='fallback'?'未采用Direct':'—');
+    const route=s.route||'—';
+    rows.push([env.year||'Current',label,names[s.status]||s.status,s.source||'无数据',format(s.coveragePercent)+'%',direct,route,s.first&&s.last?s.first+' ～ '+s.last:'无有效覆盖',s.error?`${s.error.code}：${s.error.message}`:'—']);
+   }
+  }
+ }else{
+  const keys=['era5','cams','cmems'];
+  for(const key of keys){
+   const item=health?.services?.[key],configured=item?.configured===true,available=item?.dataAvailable===true;
+   const status=available?'已配置，等待本次覆盖验证':configured?'已配置，尚未取得有效数据':health?.reachable?'网关可达，但数据服务未配置':'网关不可达';
+   rows.push(['—',labels[key],status,'尚未计算','—','未验证','gateway-only','—',item?.error?`${item.error.code}：${item.error.message}`:(health?.message||'等待检查')]);
+  }
+  for(const key of ['camsSeaSalt','camsSo2'])rows.push(['—',labels[key],'尚未执行本次数据请求','尚未计算','—','未验证','not-run','—','需在本次计算中验证ADS数据覆盖']);
+ }
+ const html=table(['年度','数据链','本次状态','实际采用来源','有效覆盖','Direct状态','调用路径','有效时间范围','原因'],rows);
  for(const id of ['sourceTable','directDataStatus','oceanStatus'])if($('#'+id))$('#'+id).innerHTML=html;
- if($('#sourceText'))$('#sourceText').textContent=health?.reachable?'Direct健康检查已返回；是否有本次有效数据见下表':(health?.message||'正在检查Direct');if($('#sourceDot'))$('#sourceDot').className='dot '+(health?.reachable?'ok':'warn');
- if($('#serviceHealth'))$('#serviceHealth').textContent=`健康检查：${health?.checkedAt||'等待'}。V3.3.0严格区分Direct、Fallback、Proxy与MISSING。`;
+ const p0Ready=!!(result?.environmentByYear?.length)&&result.environmentByYear.every(env=>['era5','camsSeaSalt','cmems'].every(key=>env.services?.[key]?.status==='valid_data'&&env.services?.[key]?.coveragePercent>=95));
+ const ready=result?.environmentByYear?.length?p0Ready:health?.allServicesReady===true;
+ if($('#sourceText'))$('#sourceText').textContent=p0Ready?'本次ERA5、CAMS海盐、CMEMS三条数据链均通过95%覆盖验收':ready?'Direct网关及三类上游服务均已就绪':health?.reachable?'Direct网关可达，但不代表上游数据已就绪':(health?.message||'正在检查数据网关');
+ if($('#sourceDot'))$('#sourceDot').className='dot '+(ready?'ok':'warn');
+ if($('#serviceHealth'))$('#serviceHealth').textContent=`网关检查：${health?.checkedAt||'等待'}。网关可达、服务已配置、本次真实数据有效是三个不同状态；只有逐字段覆盖验收通过才标记有效。`;
 }
 
 const titles={wave:'有效波高',salinity:'盐度',so2:'SO₂ / ISO Pd',airSalt:'空气海盐浓度',clDep:'工程Cl⁻与ISO Sd',surfaceCl:'表面Cl⁻库存',tow:'ISO气象湿润时长',cond:'凝露时长',corrosion:'ISO 9223首年腐蚀',gis:'GIS与数据格点'};
