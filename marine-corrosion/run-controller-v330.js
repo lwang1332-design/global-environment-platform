@@ -1,7 +1,7 @@
 import {number,stableStringify,checkAbort,abortError,alignSeries} from './data-quality.js';
 import {MODEL_VERSION,computeModel} from './model-v330.js';
 import {fetchDirectGateway,fetchOpenMeteoHistorical,fetchOpenMeteoCurrent,fetchOpenMeteoMarine,normalizeDirectWeather,normalizeDirectCams,normalizeDirectOcean} from './sources-v330.js';
-const DATA_VERSION='3.3.0';
+const DATA_VERSION='3.3.3';
 export class DataCache{
  constructor({persistent=true,maxEntries=16}={}){this.memory=new Map();this.persistent=persistent;this.maxEntries=maxEntries;this.warning=null;this.dbPromise=null}
  async delete(key){this.memory.delete(key);const db=await this.db();if(db)await new Promise(resolve=>{const tx=db.transaction('cache','readwrite');tx.objectStore('cache').delete(key);tx.oncomplete=tx.onerror=tx.onabort=resolve})}
