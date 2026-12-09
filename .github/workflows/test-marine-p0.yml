@@ -30,6 +30,7 @@ jobs:
           set -euo pipefail
           while IFS= read -r file; do
             node --check "$file"
+          node --check marine-corrosion/direct-backend/api/direct.js
           done < <(find marine-corrosion -maxdepth 1 -name '*.js' -type f | sort)
 
       - name: Run P0 source integrity unit tests
