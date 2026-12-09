@@ -69,7 +69,7 @@ export class RunCoordinator extends RunCoordinator330{
       dataset:env.cams?.provenance?.dataset||null,
       modelLevel:env.cams?.provenance?.modelLevel||null,
       retrievedAt:env.cams?.provenance?.retrievedAt||null,
-      error:saltError||so2Error,
+      error:saltRatio>=.95?null:saltError,
       massBasis:'CAMS sea-salt mixing ratio at RH80; dry-mass conversion /4.3 remains in V3.3.0 science model'
     },camsSo2:{
       configured:env.cams?.time?.length?true:so2Error?.code==='NOT_CONFIGURED'?false:null,
@@ -80,7 +80,7 @@ export class RunCoordinator extends RunCoordinator330{
       dataset:env.cams?.provenance?.dataset||null,
       modelLevel:env.cams?.provenance?.modelLevel||null,
       retrievedAt:env.cams?.provenance?.retrievedAt||null,
-      error:so2Error,
+      error:ratio>=.95?null:so2Error,
       policy:'缺失时保持MISSING；不恢复Pd=1固定Fallback；ADS长任务可恢复续跑'
     }};
     const cmemsCacheKey='cmems|'+stableStringify({v:DATA_VERSION,lat,lon,mode,year:year||null,axisStart:env.weather.time[0],axisEnd:env.weather.time.at(-1)});
