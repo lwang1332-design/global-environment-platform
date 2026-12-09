@@ -1,6 +1,6 @@
 import {alignSeries,number,utcMs,hourAxis,gridInfo,checkAbort,delay,abortError} from './data-quality.js';
 export {alignSeries};
-export const DIRECT_URL='https://global-marine-corrosion-direct-v322-lwang1332-4885.vercel.app/api/direct';
+export const DIRECT_URL='https://global-marine-corrosion-direct-v332.vercel.app/api/direct';
 export class SourceError extends Error{constructor(code,message,status=null){super(message);this.name='SourceError';this.code=code;this.status=status}}
 export function classifyError(status,body=''){
   if(status===401||status===403)return 'AUTH';if(status===404)return /DEPLOYMENT_NOT_FOUND/.test(body)?'DEPLOYMENT_MISSING':'NOT_FOUND';if(status===429)return 'RATE_LIMIT';if(status>=500)return 'UPSTREAM';return 'DATA_UNAVAILABLE';
@@ -40,8 +40,27 @@ export async function fetchDirectGateway({lat,lon,mode,year,height,signal,onProg
   return data;
 }
 export async function fetchDirectHealth({signal}={}){
-  try{const {data}=await requestJson(DIRECT_URL,{signal,timeout:6000,retries:0});return {reachable:true,checkedAt:new Date().toISOString(),services:data.services||{era5:{configured:!!data.era5},cams:{configured:!!data.cams},cmems:{configured:!!data.cmems}},note:'健康状态仅表示配置可用；有效数据以本次结果为准'}}
-  catch(e){if(e.name==='AbortError')throw e;return {reachable:false,checkedAt:new Date().toISOString(),code:e.code||'NETWORK',message:e.message,services:{}}}
+  try{
+    const {data}=await requestJson(DIRECT_URL,{signal,timeout:6000,retries:0});
+    const services=data.services&&typeof data.services==='object'?data.services:{};
+    const keys=['era5','cams','cmems'];
+    const allServicesConfigured=keys.every(k=>services[k]?.configured===true);
+    const allServicesReady=keys.every(k=>services[k]?.configured===true&&services[k]?.dataAvailable===true);
+    return {
+      reachable:true,
+      gatewayHealthy:data.gatewayHealthy===true,
+      dataAvailable:data.dataAvailable===true,
+      allServicesConfigured,
+      allServicesReady,
+      checkedAt:new Date().toISOString(),
+      services,
+      message:allServicesReady?'Direct网关及三类上游数据服务均已配置并可用':allServicesConfigured?'Direct网关可达，但三类数据服务尚未全部通过有效数据验证':'Direct网关可达，但上游数据工作服务未完整配置',
+      note:'HTTP 200或网关可达不代表数据可用；必须以各服务configured、dataAvailable及本次有效覆盖率为准'
+    };
+  }catch(e){
+    if(e.name==='AbortError')throw e;
+    return {reachable:false,gatewayHealthy:false,dataAvailable:false,allServicesConfigured:false,allServicesReady:false,checkedAt:new Date().toISOString(),code:e.code||'NETWORK',message:e.message,services:{}};
+  }
 }
 const weatherFields=['t','td','rh','rain','pressure','cloud','u10','wd','u100','wd100','sw','blh'];
 const fieldNames={t:'temperature_2m',td:'dew_point_2m',rh:'relative_humidity_2m',rain:'precipitation',pressure:'surface_pressure',cloud:'cloud_cover',u10:'wind_speed_10m',wd:'wind_direction_10m',u100:'wind_speed_100m',wd100:'wind_direction_100m',sw:'shortwave_radiation',blh:'boundary_layer_height'};
