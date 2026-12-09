@@ -1,14 +1,14 @@
 {
   "name": "全球海洋大气腐蚀环境评估平台",
-  "version": "3.3.2",
-  "releaseName": "SO2 Auto 数据接入版",
+  "version": "3.3.3",
+  "releaseName": "P0三条真实数据链整合与来源状态修复",
   "frontendEntry": "https://lwang1332-design.github.io/global-environment-platform/marine-corrosion/",
   "frontendRuntime": "GitHub Pages native static app",
   "frontendTarget": "https://lwang1332-design.github.io/global-environment-platform/marine-corrosion/",
   "scienceModelVersion": "3.3.0",
-  "dataLayerVersion": "3.3.2",
+  "dataLayerVersion": "3.3.3",
   "so2AutoBackend": {
-    "target": "https://global-marine-corrosion-direct-v332-lwang1332-4885.vercel.app/api/so2",
+    "target": "https://global-marine-corrosion-direct-v332.vercel.app/api/so2",
     "runtime": "Vercel Python Function + Fluid Compute",
     "status": "code-ready; production requires CAMS_ADS_API_KEY and Vercel deployment",
     "secret": "CAMS_ADS_API_KEY",
@@ -27,7 +27,13 @@
       "modelLevel": "137",
       "leadtimeHours": "0-120 by 3 h",
       "cyclePolicy": "safe latest cycle; on ADS rejection back off by 12 h up to 3 cycles"
-    }
+    },
+    "seaSaltVariables": [
+      "aermr01",
+      "aermr02",
+      "aermr03"
+    ],
+    "seaSaltBasis": "CAMS sea-salt mixing ratios at RH80; the existing V3.3.0 science model applies the /4.3 dry-mass conversion once."
   },
   "scienceModel": {
     "camsSeaSaltBasis": "RH80 mass and size; /4.3 dry-mass conversion; RH-normalized diameter",
@@ -66,10 +72,49 @@
   },
   "startupPolicy": {
     "annualDataOnInitialLoad": false,
-    "historicalPeriodsYears": [1, 3, 5],
+    "historicalPeriodsYears": [
+      1,
+      3,
+      5
+    ],
     "formalIsoOutputRule": "Historical complete coverage + traceable Pd + ISO-equivalent Sd",
     "screeningRule": "L1 always remains available; L2 may use engineering chloride only when explicitly labelled non-formal",
     "camsAdsPollingWindowSeconds": 300,
     "camsAdsJobResumeTtlHours": 24
+  },
+  "camsSeaSalt": {
+    "target": "https://global-marine-corrosion-direct-v332.vercel.app/api/so2",
+    "historicalDataset": "cams-global-reanalysis-eac4-monthly",
+    "forecastDataset": "cams-global-atmospheric-composition-forecasts",
+    "variables": [
+      "aermr01",
+      "aermr02",
+      "aermr03"
+    ],
+    "status": "code-updated-on-p0-branch; live verification pending deployment"
+  },
+  "era5": {
+    "historical": "Open-Meteo Archive API / ERA5 reanalysis",
+    "current": "Open-Meteo Forecast API",
+    "status": "public endpoint verified; full-year and variable coverage tests pending"
+  },
+  "cmemsBackend": {
+    "target": "https://global-marine-corrosion-direct-v332.vercel.app/api/cmems",
+    "historicalDataset": "cmems_mod_glo_phy_my_0.083deg_P1D-m",
+    "currentDataset": "cmems_mod_glo_phy_anfc_0.083deg_P1D-m",
+    "variables": {
+      "salinity": "so",
+      "nearSurfaceTemperature": "thetao"
+    },
+    "requiredServerSecrets": [
+      "COPERNICUSMARINE_SERVICE_USERNAME",
+      "COPERNICUSMARINE_SERVICE_PASSWORD"
+    ],
+    "temperatureCaveat": "thetao is the uppermost model-layer potential temperature, not satellite L4 skin SST.",
+    "status": "code-added-on-p0-branch; credentials and live data verification pending"
+  },
+  "directGateway": {
+    "target": "https://global-marine-corrosion-direct-v332.vercel.app/api/direct",
+    "status": "gateway reachable; ENGINEERING_DATA_API_URL not configured in current live health response; not treated as a successful source"
   }
 }
