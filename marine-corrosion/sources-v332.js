@@ -79,4 +79,23 @@ export function mergeAutoSo2(cams,auto){
   return out;
 }
 
+export const CMEMS_AUTO_URL='https://global-marine-corrosion-direct-v332.vercel.app/api/cmems';
+
+export async function fetchCmemsOcean({lat,lon,mode,year,baseTimes,signal,url=CMEMS_AUTO_URL}={}){
+  if(!Number.isFinite(Number(lat))||!Number.isFinite(Number(lon))||!['historical','current'].includes(mode)||!Array.isArray(baseTimes)||!baseTimes.length)throw new SourceError('INPUT','CMEMS输入无效');
+  const payload={lat:Number(lat),lon:Number(lon),mode,...(mode==='historical'?{year:Number(year)}:{})};
+  const {data}=await requestJson(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal,timeout:240000,retries:0});
+  if(data?.configured!==true)throw new SourceError(data?.error?.code||'NOT_CONFIGURED',data?.error?.message||'CMEMS服务未配置');
+  if(!Array.isArray(data.time)||!data.time.length)throw new SourceError('INVALID_RESPONSE','CMEMS未返回时间轴');
+  for(const field of ['salinity','sst'])if(!Array.isArray(data[field])||data[field].length!==data.time.length)throw new SourceError('INVALID_RESPONSE',`CMEMS ${field}时间序列无效`);
+  const aligned=alignSeries(baseTimes,{time:data.time,salinity:data.salinity,sst:data.sst},['salinity','sst'],{maxGapHours:36,fieldGapHours:{salinity:36,sst:36}});
+  aligned.fieldMeta={
+    salinity:{source:data.source||'Copernicus Marine',unit:'PSU',originalUnit:data.units?.salinity||'上游元数据未提供',resolution:data.temporalResolution||'daily',grid:data.grid||null,temporalHandling:'daily values aligned to hourly axis within 36 h; no extrapolation'},
+    sst:{source:data.source||'Copernicus Marine',unit:'°C',originalUnit:data.units?.sst||'上游元数据未提供',resolution:data.temporalResolution||'daily',grid:data.grid||null,temporalHandling:data.surfaceTemperatureBasis||'uppermost model-layer temperature'}
+  };
+  aligned.provenance={type:mode==='historical'?'REANALYSIS':'FORECAST',source:data.source||'Copernicus Marine',product:data.product,dataset:data.dataset,grid:data.grid||null,resolution:data.temporalResolution||'daily',depthM:data.grid?.depthM??null,retrievedAt:data.retrievedAt,surfaceTemperatureBasis:data.surfaceTemperatureBasis||null};
+  aligned.originalData={time:data.time,values:{salinity:data.salinity,sst:data.sst},units:data.units};
+  return aligned;
+}
+
 export function normalizeDirectCams(c,t){return normalizeDirectCams330(c,t);}
