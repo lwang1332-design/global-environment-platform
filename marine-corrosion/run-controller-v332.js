@@ -29,7 +29,8 @@ export class RunCoordinator extends RunCoordinator330{
   constructor(options={}){
     const {camsSo2Auto,cmemsAuto,...base}=options;
     super(base);
-    this.camsSo2Auto=camsSo2Auto||fetchCamsSo2Auto;\n    this.cmemsAuto=cmemsAuto||fetchCmemsOcean;
+    this.camsSo2Auto=camsSo2Auto||fetchCamsSo2Auto;
+    this.cmemsAuto=cmemsAuto||fetchCmemsOcean;
   }
 
   async environment(snapshot,year,signal,emit,options={}){
