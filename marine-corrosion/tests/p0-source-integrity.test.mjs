@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fetchDirectHealth} from '../sources-v328.js';
 import {fetchCamsSo2Auto,mergeAutoSo2,fetchCmemsOcean} from '../sources-v332.js';
+import directHandler from '../direct-backend/api/direct.js';
 
 const originalFetch=globalThis.fetch;
 function jsonResponse(body,status=200){
@@ -86,4 +87,40 @@ test('CMEMS daily salinity and near-surface temperature are aligned separately',
   assert.ok(Math.abs(out.salinity[1]-34.15)<1e-9);
   assert.ok(Math.abs(out.sst[1]-18.6)<1e-9);
   assert.equal(out.provenance.dataset,'cmems_mod_glo_phy_my_0.083deg_P1D-m');
+});
+
+function mockRes(){
+  return {headers:{},statusCode:200,body:null,setHeader(k,v){this.headers[k]=v},status(code){this.statusCode=code;return this},json(body){this.body=body;return this},end(){return this}};
+}
+
+test('Direct health without worker is reachable but dataUnavailable=false',async t=>{
+  const oldBase=process.env.ENGINEERING_DATA_API_URL;
+  const oldToken=process.env.ENGINEERING_DATA_API_TOKEN;
+  delete process.env.ENGINEERING_DATA_API_URL;
+  delete process.env.ENGINEERING_DATA_API_TOKEN;
+  t.after(()=>{if(oldBase===undefined)delete process.env.ENGINEERING_DATA_API_URL;else process.env.ENGINEERING_DATA_API_URL=oldBase;if(oldToken===undefined)delete process.env.ENGINEERING_DATA_API_TOKEN;else process.env.ENGINEERING_DATA_API_TOKEN=oldToken});
+  const res=mockRes();
+  await directHandler({method:'GET',headers:{},query:{}},res);
+  assert.equal(res.statusCode,200);
+  assert.equal(res.body.gatewayHealthy,true);
+  assert.equal(res.body.dataAvailable,false);
+  assert.equal(res.body.services.era5.configured,false);
+  assert.equal(res.body.services.cams.dataAvailable,false);
+  assert.equal(res.body.services.cmems.dataAvailable,false);
+});
+
+test('Direct health aggregate is true only when every source explicitly has data',async t=>{
+  const oldBase=process.env.ENGINEERING_DATA_API_URL,oldFetch=globalThis.fetch;
+  process.env.ENGINEERING_DATA_API_URL='https://worker.example.invalid';
+  globalThis.fetch=async()=>jsonResponse({services:{
+    era5:{configured:true,dataAvailable:true},
+    cams:{configured:true,dataAvailable:true},
+    cmems:{configured:true,dataAvailable:false}
+  }});
+  t.after(()=>{if(oldBase===undefined)delete process.env.ENGINEERING_DATA_API_URL;else process.env.ENGINEERING_DATA_API_URL=oldBase;globalThis.fetch=oldFetch});
+  const res=mockRes();
+  await directHandler({method:'GET',headers:{},query:{}},res);
+  assert.equal(res.statusCode,200);
+  assert.equal(res.body.gatewayHealthy,true);
+  assert.equal(res.body.dataAvailable,false);
 });
